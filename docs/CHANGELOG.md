@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T3.9 CLI safety (no traceback locals, SIGTERM in the analysis CLI), DB backup before migration, release-worktree unit + installer preflight (v0.3.3)
 - T2.12 Usage failures for non-ok X fetches; ANTHROPIC_/CLAUDE_CODE_USE_ prefix scrub; single grok version check (v0.3.2)
 - T2.11 Grok refresh-in-isolation restore (os.replace) + doctor/health warning (v0.3.1)
 
