@@ -3,6 +3,8 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-10-25 · Phase 2: X sentiment & trend discovery (released on the integration line with Phase 3 work to date, DECISIONS #46)
 - T3.6 Measured lean budget (live daily, docs/probes/2026-10-25-daily-live.md) · T3.7 Daily timer enabled · T4.6 Ticker deep-dive with price chart (phase/4) (v0.2.20)
 - T4.5 Job queue + trigger runs from the browser (phase/4) · T5.2 Accuracy page · T5.3 Shadow A/B for the final call (phase/5) (v0.2.19)
 - T5.1 Settlement engine + tradingagents settle (v0.2.18, on phase/5-scoring)

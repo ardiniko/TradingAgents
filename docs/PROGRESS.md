@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 Phase 2 gate PASS (advisor round 2) → v0.3.0. Phase 3 tester 8/8 PASS (docs/screenshots/phase-3/evidence.txt, digest.png); Phase 3 advisor sign-off next. Follow-ups T2.11 (running) + T2.12.
 - 2026-10-25 08:19 LIVE daily on the owner watchlist: exit 0, 10 analyses ok (incl. ALGM via --analyze-top), 46.5 min, chatgpt 146 calls, Opus 10 (PM only), Grok 10, no fallbacks; digest written. Timer installed: next Mon 2026-10-26 12:00 GMT (linger off). T3.6/T3.7 done.
 - 2026-10-25 T4.6 merged on phase/4 (lightweight-charts 5.2.1 vendored, upstream load_ohlcv price cache, sentiment panels). phase/4: 2319 passed, e2e 68. Builder found a get_conn cross-thread SQLite bug → T4.8 (running) fixes it with a stress test → v0.2.20.
 - 2026-10-25 T4.5 merged on phase/4: single job worker (lock-aware; analysis holds the lock; scan/daily take it themselves), process-group cancel, orphan recovery, Origin rules (Origin:null allowed only with Sec-Fetch-Site same-origin), rate limit 429. The worker starts on first Jobs request (boot start → T4.8). phase/4: 2271 passed, e2e 60.
