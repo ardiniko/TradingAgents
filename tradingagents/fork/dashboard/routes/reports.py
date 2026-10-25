@@ -90,8 +90,20 @@ def _build_markdown() -> MarkdownIt:
         tokens[idx].attrSet("rel", "noopener noreferrer")
         return renderer.renderToken(tokens, idx, options, env)
 
+    def cell_open(tokens, idx, options, env):   # CSP (style-src 'self') forbids style="text-align:..."
+        token = tokens[idx]
+        style = str(token.attrGet("style") or "")
+        if token.attrs and "style" in token.attrs:
+            del token.attrs["style"]
+        match = re.search(r"text-align:\s*(left|center|right)", style)
+        if match:
+            token.attrJoin("class", f"ta-{match.group(1)}")
+        return renderer.renderToken(tokens, idx, options, env)
+
     renderer.rules["image"] = image
     renderer.rules["link_open"] = link_open
+    renderer.rules["th_open"] = cell_open
+    renderer.rules["td_open"] = cell_open
     return md
 
 
