@@ -9,6 +9,8 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23090c11'/%3E%3Cpath d='M2 11l3-4 3 2 3-5 3 3' fill='none' stroke='%237cc4ff' stroke-width='1.6'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/vendor/htmx.min.js" defer></script>
+  {# Per-page assets: link static/css/<page>.css and static/js/<page>.js (deferred) here; never inline. #}
+  {% block head %}{% endblock %}
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
