@@ -117,7 +117,8 @@ def test_the_sentiment_section_carries_x_and_retail_data(run_cli):
     assert result.exit_code == 0, result.output
     assert calls == {"x": ["$AAPL"], "retail": ["AAPL"]}
     text = section(tmp_path)
-    assert "score +0.37" in text and "services growth" in text and "buyback" in text   # X
+    # X: numbers only; theme text must not reach the report (T2.9 advisor gate)
+    assert "score +0.37" in text and "2 themes" in text and "services growth" not in text and "buyback" not in text
     assert "80% bullish of 30 tagged" in text and "r/stocks 3" in text and "rank 7" in text   # retail
     assert state["degraded"] == []
 

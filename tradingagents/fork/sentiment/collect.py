@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from tradingagents.dataflows.date_window import is_historical
 from tradingagents.fork.sentiment import retail, symbols
@@ -64,9 +65,11 @@ def _clean(text, limit: int = _THEME_MAX) -> str:
 
 
 def _x_line(x) -> str:
-    trend = f", volume {x.post_volume_trend}" if x.post_volume_trend else ""
-    themes = "; ".join(_clean(t) for t in x.themes[:5]) or "none"
-    return f"X (Grok, {x.fetched_at}): score {x.score:+.2f}{trend}, themes: {themes}"
+    # Numbers and categories only: the note reaches downstream prompts and the HTML report
+    # unquoted, so no Grok- or post-derived text (themes, posts) may appear in it.
+    trend = f", volume {x.post_volume_trend}" if x.post_volume_trend in ("rising", "flat", "falling", "unknown") else ""
+    return (f"X (Grok, {x.fetched_at}): score {x.score:+.2f}{trend}, "
+            f"{len(x.themes)} themes, {len(x.notable_posts)} notable posts")
 
 
 def _retail_line(r) -> str:
@@ -84,7 +87,7 @@ def _retail_line(r) -> str:
 
 def _note(ctx_withheld: bool, x_status: str, x, retail_summary, degraded: list[str]) -> str:
     if ctx_withheld:
-        return "Live social data (X, StockTwits, Reddit, ApeWisdom) was withheld: the run is dated in the past."
+        return "Fork live feeds (Grok X, retail) withheld for a historical date."
     bits = []
     if x_status == "ok":
         bits.append(_x_line(x))
@@ -173,11 +176,48 @@ def last_context(symbol: str, trade_date: str, *, consume: bool = False) -> Soci
     return _LAST.pop(key, None) if consume else _LAST.get(key)
 
 
+X_FETCH_ROLE = "x_fetch"
+X_FETCH_PROVIDER = "grok_build"
+X_FETCH_MODEL = "grok-cli-default"   # the headless fetch passes no -m, so the CLI's own default runs
+
+
+def _is_cache_hit(x, started: datetime) -> bool:
+    """A live fetch stamps ``fetched_at`` at its start, after ``started``; a cached one is older."""
+    try:
+        fetched = datetime.fromisoformat(str(x.fetched_at))
+        return fetched.tzinfo is not None and fetched < started
+    except (AttributeError, ValueError):
+        return False
+
+
+def _account_x_fetch(context: SocialContext, started: datetime) -> None:
+    """Record the X fetch on the run's usage recorder (T2.9). Never raises.
+
+    Counted: every fetch the node attempted, ok or not. Not counted: withheld (historical) and
+    skipped (no cashtag) runs, which made no call, and a cache hit (its stored usage was already
+    counted when the live fetch happened).
+    """
+    try:
+        if context.x_status in ("withheld", "skipped"):
+            return
+        x = context.x
+        if x is not None and _is_cache_hit(x, started):
+            return
+        from tradingagents.fork import usage
+
+        usage.record_external(X_FETCH_ROLE, X_FETCH_PROVIDER, X_FETCH_MODEL, getattr(x, "usage", None),
+                              context.x_status, getattr(x, "reason", None) or ("error" if x is None else None))
+    except Exception:  # noqa: BLE001 - accounting must not fail an analysis
+        return
+
+
 def for_node(symbol: str, trade_date: str, config: Mapping | None) -> SocialContext | None:
     """The sentiment analyst's hook: None with the fork off, else ``collect_social``."""
     if not fork_on(config):
         return None
+    started = datetime.now(UTC)
     context = collect_social(symbol, trade_date, config)
+    _account_x_fetch(context, started)
     _LAST[_key(symbol, trade_date)] = context
     while len(_LAST) > _LAST_MAX:
         _LAST.pop(next(iter(_LAST)))

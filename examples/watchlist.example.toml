@@ -1,0 +1,4 @@
+# Copy to ~/.tradingagents/fork/watchlist.toml (never commit your own list).
+# `tradingagents daily` analyses these top to bottom. Yahoo symbols; crypto uses -USD pairs.
+# More than 10 symbols works but a daily run gets long and uses a lot of subscription quota.
+symbols = ["SPY", "QQQ", "NVDA", "AAPL", "BTC-USD"]
