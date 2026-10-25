@@ -1,0 +1,1 @@
+{"_unmeasured": true, "_fake": {"exit_code": 1, "stdout": true, "stderr": "Error: 429 rate limit for leaky.person@example.com bearer xai-SECRETTOKEN123456"}, "error": "rate limit exceeded for leaky.person@example.com"}

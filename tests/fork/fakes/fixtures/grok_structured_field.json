@@ -1,0 +1,1 @@
+{"_unmeasured": true, "text": "", "stopReason": "end_turn", "usage": {"input_tokens": 3, "output_tokens": 4, "reasoning_tokens": 0, "total_tokens": 7, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}, "structured_output": {"rating": "Sell", "summary": "from the structured_output field"}}
