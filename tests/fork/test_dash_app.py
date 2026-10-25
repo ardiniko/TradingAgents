@@ -352,7 +352,8 @@ def test_home_sparklines_come_from_the_price_cache(seeded, client, monkeypatch):
     assert "<polyline" in nvda and "103.02" in nvda and "+2.00%" in nvda
     assert 'href="/tickers/NVDA/detail"' in nvda and 'href="/tickers/NVDA"' in nvda
     aapl = body.split('data-symbol="AAPL"')[1].split("</li>")[0]
-    assert "<polyline" not in aapl and "no prices" in aapl
+    # T4.15: a cold card is a lazy htmx element, not a dead "no prices"
+    assert "<polyline" not in aapl and 'hx-get="/fragments/home-price/AAPL"' in aapl
 
 
 def test_home_no_price_cache_state_and_real_cache(seeded, client):

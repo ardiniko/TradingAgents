@@ -1,0 +1,26 @@
+{#- T4.15: the price block of an Overview card. One macro serves the inline (warm cache) path and the
+    lazy fragment, so both render identical HTML. `v` comes from app.price_view. -#}
+{% import "_components.html" as c %}
+
+{% macro block(symbol, v) -%}
+<a class="tile-chart" href="/tickers/{{ symbol | urlencode }}/detail" aria-label="{{ symbol }} price chart and detail"{% if v.error %} data-error="{{ v.error }}"{% endif %}>
+  {{ c.sparkline(v.spark, slot=symbol, label=symbol ~ " 30-session close") }}
+  <span class="tile-quote num">
+    {% if v.last is not none %}
+    <span class="tile-close">{{ "{:,.2f}".format(v.last) }}</span>
+    {% if v.delta is not none %}<span class="tile-delta tone-{{ v.delta_tone }}">{{ "{:+.2f}".format(v.delta) }}%</span>{% endif %}
+    {% else %}
+    <span class="dim"{% if v.error %} title="{{ v.error }}"{% endif %}>no prices</span>
+    {% endif %}
+  </span>
+</a>
+{%- endmacro %}
+
+{#- Cold cache: the page stays cache-only; htmx fetches the real block once, on load. -#}
+{% macro lazy(symbol) -%}
+<a class="tile-chart" href="/tickers/{{ symbol | urlencode }}/detail" aria-label="{{ symbol }} price chart and detail"
+   hx-get="/fragments/home-price/{{ symbol | urlencode }}" hx-trigger="load" hx-swap="outerHTML">
+  {{ c.sparkline(none, slot=symbol, label=symbol ~ " 30-session close") }}
+  <span class="tile-quote num"><span class="dim">loading prices</span></span>
+</a>
+{%- endmacro %}

@@ -254,12 +254,17 @@ def _banner_view(snap: Any, now: datetime) -> list[dict[str, str]]:
 def _spark_view(symbol: str, home: Path, now: datetime) -> dict[str, Any]:
     closes = prices.sparkline_points(symbol, 30, cache_dir=prices.default_cache_dir(home), now=now,
                                      allow_fetch=False)
+    return price_view(closes)
+
+
+def price_view(closes: list[float], error: str | None = None) -> dict[str, Any]:
+    """Template data for one card's price block (sparkline, last close, change); shared with T4.15."""
     if len(closes) < 2:
-        return {"spark": None, "last": None, "delta": None, "delta_tone": "mute"}
+        return {"spark": None, "last": None, "delta": None, "delta_tone": "mute", "error": error}
     last, prev = closes[-1], closes[-2]
     delta = (last / prev - 1) * 100 if prev else None
     tone = "mute" if delta is None or abs(delta) < 0.005 else ("pos" if delta > 0 else "neg")
-    return {"spark": closes, "last": last, "delta": delta, "delta_tone": tone}
+    return {"spark": closes, "last": last, "delta": delta, "delta_tone": tone, "error": None}
 
 
 def _watchlist_view(conn: Any, home: Path, now: datetime) -> dict[str, Any]:
