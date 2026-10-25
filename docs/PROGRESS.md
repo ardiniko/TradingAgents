@@ -9,6 +9,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
 - Factory check may falsely skip (MISTAKES #24): verify directly with uv.
 
 ## Log (latest first)
+- 2026-10-25 11:05 GMT Follow-ups gate: tester PASS on a DB copy (9/9 real cards priced within 4 s, 0 console/CSP errors, 0 ≥400, fragment 404/403 checks pass; seeded evidence docs/screenshots/phase-6/overview.png). Advisor PASS WITH FIXES (DECISIONS #57) → T4.17 (fragment backoff, v0.6.5) and T4.16 (spare young scan/daily rows, v0.6.6) merged. 6da2a49: full 2674 passed / 1 skipped, e2e 91, ruff clean. Scoped re-check running → v0.7.0.
 - 2026-10-25 10:40 GMT T4.15 merged (attempt 2: also refreshes stale cards; the fragment never re-triggers itself). Main widened the e2e price seed's cached range to today-75d so seeded cards are truly fresh. Full 2664 passed / 1 skipped, e2e 91, ruff clean → v0.6.4.
 - 2026-10-25 10:33 GMT T3.11 merged: start stamped in `begin_checkpoint` (covers `propagate` and the interactive CLI, which bypasses propagate), passed to `start_run` for standalone runs only; attached runs and `decided_at` unchanged. Full 2653 passed / 1 skipped, e2e 90, ruff clean → v0.6.3. T4.15 sent back once: stale (non-empty) cached cards also need a lazy refresh, or the Overview freezes on day-1 prices.
 - 2026-10-25 10:28 GMT T4.14 merged: claim with pid NULL, child pid set after spawn, NULL-pid rows younger than NULL_PID_ORPHAN_AGE (600 s) are spared by recovery; two older orphan tests backdated on purpose. Full 2644 passed / 1 skipped, ruff clean → v0.6.2.

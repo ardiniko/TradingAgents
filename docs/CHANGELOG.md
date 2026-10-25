@@ -8,6 +8,7 @@ Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this for
 - T3.11 A standalone analysis run (CLI, not a daily child) records its real start, stamped where both `propagate` and the interactive CLI begin, so the Runs page no longer shows 0s (v0.6.3)
 - T4.15 Overview cards fill their own prices: a cold card lazy-loads its sparkline and close from a watchlist-only fragment, and a stale card shows its old values while refreshing; the page itself stays cache-only (v0.6.4)
 - T4.17 The home-price fragment backs off 15 min per symbol after a failed fetch (cache only meanwhile); the Overview note says cards load their own prices (v0.6.5)
+- T4.16 Orphan recovery also spares young scan/daily jobs that already have a pid (their child takes the run lock only after its imports) (v0.6.6)
 
 ## [0.6.0] - 2026-10-25 · Phase 5: Forward scoring, A/B & upstream sync (gate passed; no code change vs 0.5.0)
 
