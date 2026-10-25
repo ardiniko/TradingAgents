@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 58% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 61% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -138,7 +138,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: the ApeWisdom client (`all-stocks`/`all-crypto` filters, rank, mentions, mentions_24h_ago, upvotes) has a 10s timeout and 1 retry, and returns the `unavailable` sentinel on failure. It is live-only (`withheld` for historical dates).
   - Accept: `retail.collect(symbol, date)` combines the upstream StockTwits and Reddit vendors (imported, not copied) with ApeWisdom into one dated summary.
   - Accept: `symbols.cashtag()` is table-tested: AAPL→$AAPL, BTC-USD→$BTC, ETH-USD→$ETH, SPY→$SPY, VOD.L→None unless mapped in config.
-- [~] T2.3 Sentiment analyst hook + degraded flags · slice A · owns: tradingagents/agents/analysts/sentiment_analyst.py (one hook), tradingagents/fork/sentiment/collect.py, tests/fork/test_sentiment_hook.py, tests/e2e/test_sentiment_e2e.py · deps: T2.1, T2.2 · ETA 1h15 · attempts 0
+- [x] T2.3 Sentiment analyst hook + degraded flags · slice A · owns: tradingagents/agents/analysts/sentiment_analyst.py (one hook), tradingagents/fork/sentiment/collect.py, tests/fork/test_sentiment_hook.py, tests/e2e/test_sentiment_e2e.py · deps: T2.1, T2.2 · ETA 1h15 · attempts 0
   - Accept: with the fork enabled, the sentiment prompt carries X + retail blocks with source and timestamps. Without fork config, the upstream prompt is byte-identical (snapshot test).
   - Accept: if Grok is unavailable, the run completes, the state has `degraded: ["grok_unavailable"]`, and the sentiment report states it.
   - Accept: for a historical date, the report states that live social data was withheld.

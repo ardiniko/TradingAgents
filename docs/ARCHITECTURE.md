@@ -73,8 +73,11 @@ Base: TauricResearch/TradingAgents v0.7.0 (Python ≥3.11, LangChain + LangGraph
 | `llm_clients/factory.py` | PR #1564's `claude_code` branch (as upstream wrote it) + one call into `fork.providers.register()` | T1.1, T1.2 |
 | `llm_clients/claude_code_client.py` (PR #1564 file) | ≤6-line seam: `extra_args` + `env` fields on `ChatClaudeCode`, defaults keep the PR's behaviour | T1.3 |
 | `graph/setup.py` / `graph/trading_graph.py` | `llm_for(role)` resolver instead of tier lookup, behind `config["fork"]["roles"]` (absent → upstream behaviour) | T1.2 |
-| `agents/analysts/sentiment_analyst.py` | one hook: extra prefetched context from `fork.sentiment.collect()` | T2.3 |
-| `cli/main.py` | `app.add_typer(fork_cli)` (one line) | T1.5 |
+| `agents/analysts/sentiment_analyst.py` | hook (+7 lines): `for_node()` from `fork.sentiment.collect` appends the social prompt block + report note and returns `degraded` | T2.3 |
+| `agents/state.py` | one optional `degraded: list[str]` field on `AgentState` (read with `.get("degraded", [])`; absent when fork off) | T2.3 |
+| `graph/setup.py` `_analyst_graph` | social analyst subgraph's `output_schema` also passes `degraded` (other analysts unchanged) | T2.3 |
+| `graph/trading_graph.py` | fork usage reset/write in `create_run_state`/`record_decision`; `asset_class.with_crypto_benchmark` in `__init__`; `asset_class.prepare_graph` in `begin_checkpoint`; role-map digest in `_run_signature` | T1.6, T1.9, T2.4 |
+| `cli/main.py` | one line registering the fork commands (`doctor`, `scan`, …) | T1.5 |
 | `tests/conftest.py` | one line enabling the fork's PATH sandbox fixture | T0.1 |
 | `pyproject.toml`, `.env.example`, `.gitignore` | dev dependency group, fork deps, commented API keys, factory ignores | kickoff, T0.2, T2.x, T4.1 |
 
@@ -111,6 +114,7 @@ Base: TauricResearch/TradingAgents v0.7.0 (Python ≥3.11, LangChain + LangGraph
 - Used: `SEC_EDGAR_USER_AGENT`, `FRED_API_KEY`.
 - Optional upstream overrides: `TRADINGAGENTS_*` (see `.env.example`).
 - Fork: `TRADINGAGENTS_ROLE_<ROLE>` (e.g. `TRADINGAGENTS_ROLE_PORTFOLIO_MANAGER=claude_code:opus`), `TRADINGAGENTS_FORK_HOME` (default `~/.tradingagents/fork`), `TRADINGAGENTS_DASHBOARD_PORT` (default 8765).
+- Fork config keys (`config["fork"]`): `roles` (role map overrides), `analysts_by_asset_class` (per-class analyst sets; "sentiment" is an alias for "social"), and `cashtags` (symbol → cashtag overrides, e.g. `{"VOD.L": "$VOD"}`; unmapped non-US symbols skip X/StockTwits).
 - Upstream provider API keys are commented out in `.env.example`; this fork uses subscriptions only.
 
 ## Local services (compose.yaml)
