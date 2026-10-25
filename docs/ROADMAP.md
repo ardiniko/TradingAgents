@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 53% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 56% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -142,7 +142,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: with the fork enabled, the sentiment prompt carries X + retail blocks with source and timestamps. Without fork config, the upstream prompt is byte-identical (snapshot test).
   - Accept: if Grok is unavailable, the run completes, the state has `degraded: ["grok_unavailable"]`, and the sentiment report states it.
   - Accept: for a historical date, the report states that live social data was withheld.
-- [~] T2.4 Analysts chosen per asset class · slice C · owns: tradingagents/fork/asset_class.py, tradingagents/fork/roles.py, tests/fork/test_asset_class.py, tests/e2e/test_crypto_e2e.py · deps: T1.2 · ETA 1h · attempts 0
+- [x] T2.4 Analysts chosen per asset class · slice C · owns: tradingagents/fork/asset_class.py, tradingagents/fork/roles.py, tests/fork/test_asset_class.py, tests/e2e/test_crypto_e2e.py · deps: T1.2 · ETA 1h · attempts 0
   - Accept: `classify()` → `us_equity|us_etf|crypto|non_us_equity`, from the Yahoo quoteType/suffix (fixture-tested) and cached.
   - Accept: crypto gets analysts [market, sentiment, news]; the others get all four. A config override is possible.
   - Accept: an offline E2E for BTC-USD runs without the fundamentals analyst and benchmarks against BTC-USD.

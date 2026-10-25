@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T2.4 merged: fork/asset_class.py (classify via suffix + resolve_instrument_identity; crypto → market/social/news; crypto benchmark BTC-USD via config benchmark_map). trading_graph.py: 2 hook lines + import. Verified directly: full 1729 passed, e2e 14 passed, ruff clean → v0.2.3. Factory has_code SIGPIPE bug logged (MISTAKES #24); the builder used a heredoc (3rd time, #22).
 - 2026-10-25 T2.2 merged: ApeWisdom client (crypto tickers use .X, 24h fields can be null), retail.collect + render_for_prompt (titles quoted as untrusted), cashtag/apewisdom_id mapping. All 3 retail parts are withheld for historical dates: StockTwits serves only its latest ~30 messages and Reddit RSS only t=week, so neither can be bounded. Full 1690 passed + e2e green → v0.2.2.
 - 2026-10-25 T2.6 merged: doctor grok probes use isolate_env; the fork chatgpt factory pins SDK max_retries=0 (upstream path factory.py:129-131 untouched). Full 1654 passed + e2e green → v0.2.1.
 - 2026-10-25 Phase 1 gate PASS (advisor round 2) → v0.2.0 tagged, merged to develop, pushed. Next: Phase 2 on phase/2-sentiment, starting T2.1 (X fetch: allowlist re-probe, version pin), T2.2, T2.4, T2.6.

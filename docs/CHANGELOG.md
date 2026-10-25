@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T2.4 Analysts chosen per asset class (v0.2.3)
 - T2.2 Free retail sources: ApeWisdom + StockTwits + Reddit RSS + cashtag mapping (v0.2.2)
 - T2.6 Phase 1 should-fixes: doctor grok probes isolated + ChatGPT retries pinned (v0.2.1)
 
