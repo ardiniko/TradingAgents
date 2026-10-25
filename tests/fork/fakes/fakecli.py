@@ -30,6 +30,7 @@ def main(cli):
     fixture = _load(cli)
     meta = fixture.pop("_fake", {})
     structured = fixture.pop("_structured", None)
+    fixture.pop("_unmeasured", None)  # metadata: shape not measured against the real CLI
     wants_schema = "--json-schema" in argv
     if cli == "claude":
         fixture["structured_output"] = structured if wants_schema else None
