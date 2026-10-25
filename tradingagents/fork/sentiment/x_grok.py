@@ -18,6 +18,9 @@ Safety rules held here:
   means the denylist leaked, so the result is ``unavailable: tools_unverified``;
 - stderr saying a tool name "names no tool" fails closed, no retry;
 - nothing raises into the caller, and no raw stdout/stderr is stored (MISTAKES #19);
+- ``XSentiment.usage`` holds the end-event token counts plus ``wall_ms`` on every outcome,
+  rejected or unavailable runs included (T3.2 accounting); xAI capacity errors are
+  ``unavailable: provider_capacity``, not ``timeout``;
 - post text is untrusted and goes into prompts only via ``render_for_prompt`` (MISTAKES #16).
 """
 
@@ -30,6 +33,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,11 +42,12 @@ from tradingagents.dataflows.date_window import is_historical
 from tradingagents.fork.doctor import TESTED_GROK_VERSION
 from tradingagents.fork.errors import ProviderError
 from tradingagents.fork.providers.grok_build import (
-    _NO_TOOL,
+    NO_TOOL_RE,
     USAGE_KEYS,
-    _classify,
-    _json_in_text,
+    classify_failure,
+    is_capacity_text,
     isolate_env,
+    json_in_text,
 )
 from tradingagents.fork.sentiment.schemas import ModelOutput, XSentiment
 
@@ -80,7 +85,7 @@ _QUOTED_RE = re.compile(r'"([^"]+)"')
 def tools_unverified(stderr: str) -> bool:
     """Whether stderr carries a "names no tool" warning that is not the known-benign one."""
     for line in (stderr or "").splitlines():
-        if not _NO_TOOL.search(line):
+        if not NO_TOOL_RE.search(line):
             continue
         names = set(_QUOTED_RE.findall(line))
         if "--disallowed-tools" in line and names and names <= BENIGN_UNKNOWN_DENY:
@@ -170,11 +175,12 @@ def parse_stream(raw: str) -> StreamResult:
                 started[str(event["toolCallId"])] = name
         elif kind == "tool_call_update" and event.get("status") == "completed":
             raw_out = event.get("rawOutput")
-            names = {
-                _tool_name(raw_out.get("name")) if isinstance(raw_out, dict) else None,
-                started.get(str(event.get("toolCallId"))),
-            } - {None}
-            for name in names:
+            # The executed tool's name is rawOutput.name. tool_call.toolName is only a fallback:
+            # live grok 1.0.70 sends the display label "X search:" there (T2.7).
+            name = (_tool_name(raw_out.get("name")) if isinstance(raw_out, dict) else None) or started.get(
+                str(event.get("toolCallId"))
+            )
+            if name:
                 (x_names if name.startswith("x_") else other).add(name)
         elif kind == "end":
             usage = event.get("usage") if isinstance(event.get("usage"), dict) else {}
@@ -244,10 +250,30 @@ def _grok_version(grok_bin: str) -> str | None:
     return version
 
 
-def _run_cli(grok_bin: str, prompt: str) -> StreamResult:
-    """One headless grok run. Raises ``ProviderError`` (category + return code only)."""
+@dataclass
+class CliRun:
+    """Outcome of one headless run: what the stream showed, the typed failure (if any), wall ms."""
+
+    parsed: StreamResult
+    error: ProviderError | None
+    wall_ms: int
+
+
+def _as_text(value) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    return value if isinstance(value, str) else ""
+
+
+def _run_cli(grok_bin: str, prompt: str) -> CliRun:
+    """One headless grok run. Never raises; usage and wall time survive a failed run.
+
+    The error carries a category + return code only (MISTAKES #19).
+    """
     failure: ProviderError | None = None
     done = None
+    stdout = stderr = ""
+    started = time.monotonic()
     # The cwd stays empty; the prompt file sits in a second throwaway dir, deleted after.
     with (
         tempfile.TemporaryDirectory(prefix="ta-grok-x-cwd-") as cwd,
@@ -262,24 +288,28 @@ def _run_cli(grok_bin: str, prompt: str) -> StreamResult:
                 capture_output=True, text=True, timeout=TIMEOUT, cwd=cwd,
                 stdin=subprocess.DEVNULL, env=isolate_env(os.environ),
             )
-        except subprocess.TimeoutExpired:
-            failure = ProviderError("timeout")
+        except subprocess.TimeoutExpired as exc:
+            stdout, stderr = _as_text(exc.stdout), _as_text(exc.stderr)
+            # xAI capacity retries are what makes a run hang: say so when the output shows it.
+            capacity = is_capacity_text(f"{stderr}\n{stdout}")
+            failure = ProviderError("provider_capacity" if capacity else "timeout")
         except FileNotFoundError:
             failure = ProviderError("not_installed")
         except OSError:
             failure = ProviderError("spawn_failed")
-    # Typed errors are raised outside any except block so __context__ stays empty.
-    if failure is not None:
-        raise failure
-    stderr, stdout = done.stderr or "", done.stdout or ""
-    if tools_unverified(stderr):  # fail closed even on exit 0 (MISTAKES #17)
-        raise ProviderError("tools_unverified", done.returncode)
-    if done.returncode != 0:
-        raise _classify(done.returncode, stderr, stdout)
+    wall_ms = int((time.monotonic() - started) * 1000)
+    # Typed errors are built outside any except block so __context__ stays empty.
+    if done is not None:
+        stderr, stdout = done.stderr or "", done.stdout or ""
     parsed = parse_stream(stdout)
-    if parsed.error_text is not None:
-        raise _classify(done.returncode, "", parsed.error_text)
-    return parsed
+    if failure is None and done is not None:
+        if tools_unverified(stderr):  # fail closed even on exit 0 (MISTAKES #17)
+            failure = ProviderError("tools_unverified", done.returncode)
+        elif done.returncode != 0:
+            failure = classify_failure(done.returncode, stderr, stdout)
+        elif parsed.error_text is not None:
+            failure = classify_failure(done.returncode, "", parsed.error_text)
+    return CliRun(parsed, failure, wall_ms)
 
 
 # --- public API --------------------------------------------------------------------------------
@@ -309,22 +339,26 @@ def fetch_x_sentiment(
             return _result("unavailable", "not_installed", tag, now)
         if _grok_version(grok_bin) != TESTED_GROK_VERSION:
             return _result("unavailable", "untested_cli_version", tag, now)
-        parsed = _run_cli(grok_bin, build_prompt(tag, str(trade_date)))
+        run = _run_cli(grok_bin, build_prompt(tag, str(trade_date)))
+        parsed = run.parsed
+        # Accounting (T3.2): tokens from the stream's end event plus wall ms, on every outcome.
+        usage = {**parsed.usage, "wall_ms": run.wall_ms}
+        seen = {"usage": usage, "x_tools": parsed.x_tools}
+        if run.error is not None:
+            return _result("unavailable", run.error.category, tag, now, **seen)
         if parsed.foreign_tools:  # the denylist leaked: do not trust this run
-            return _result("unavailable", "tools_unverified", tag, now)
+            return _result("unavailable", "tools_unverified", tag, now, **seen)
         if not parsed.x_tools:
-            return _result("unavailable", "x_not_run", tag, now)
+            return _result("unavailable", "x_not_run", tag, now, **seen)
         output = None
         failure = None
         try:
-            output = ModelOutput.model_validate(_json_in_text(parsed.text))
+            output = ModelOutput.model_validate(json_in_text(parsed.text))
         except (ProviderError, ValueError):
             failure = "invalid_output"
         if output is None:
-            return _result("unavailable", failure, tag, now, usage=parsed.usage, x_tools=parsed.x_tools)
-        result = _result(
-            "ok", None, tag, now, usage=parsed.usage, x_tools=parsed.x_tools, **output.model_dump()
-        )
+            return _result("unavailable", failure, tag, now, **seen)
+        result = _result("ok", None, tag, now, **seen, **output.model_dump())
         _cache_put(symbol, trade_date, result)
         return result
     except ProviderError as exc:

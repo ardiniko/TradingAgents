@@ -60,7 +60,14 @@ GENERIC_SYSTEM = (
     "exactly and reply with only what they ask for."
 )
 
-_NO_TOOL = re.compile(r"names?\s+no\s+tool", re.I)
+# Public: matches grok's "<flag> name(s) no tool" warning (a tool name grok does not know).
+NO_TOOL_RE = re.compile(r"names?\s+no\s+tool", re.I)
+_NO_TOOL = NO_TOOL_RE  # private alias kept for existing importers
+_CAPACITY = re.compile(
+    r"at capacity|over.?capacity|overloaded|capacity (?:limit|exceeded)|"
+    r"\b5\d\d\b[^\n]{0,60}capacity|\b503\b[^\n]{0,60}(?:unavailable|overload)",
+    re.I,
+)
 _RATE = re.compile(r"rate.?limit|\b429\b|too many requests|quota|usage limit", re.I)
 _AUTH = re.compile(
     r"not logged in|log ?in|unauthori[sz]ed|\b401\b|\b403\b|expired|authenticat|credential", re.I
@@ -124,18 +131,31 @@ def render_prompt(messages: list[BaseMessage]) -> str:
     return "\n\n".join(parts)
 
 
-def _classify(returncode: int, stderr: str, stdout: str) -> ProviderError:
-    """Typed error from a failed run. Keeps the category and return code only."""
+def classify_failure(returncode: int, stderr: str, stdout: str) -> ProviderError:
+    """Typed error from a failed run. Keeps the category and return code only.
+
+    Order: rate limit, auth, xAI capacity (``provider_capacity``: HTTP 5xx "at capacity" /
+    "overloaded" signals, so callers can tell it from a timeout), else ``cli_error``.
+    """
     blob = f"{stderr}\n{stdout}"
     if _RATE.search(blob):
         return ProviderRateLimited(returncode=returncode)
     if _AUTH.search(blob):
         return ProviderAuthError(returncode=returncode)
+    if is_capacity_text(blob):
+        return ProviderError("provider_capacity", returncode)
     return ProviderError("cli_error", returncode)
 
 
-def _json_in_text(text: str) -> Any:
-    """Parse a JSON object out of model text (bare, fenced, or surrounded by prose)."""
+def is_capacity_text(text: str) -> bool:
+    """Whether CLI output carries an xAI capacity/overload signal (never stored or returned)."""
+    return bool(_CAPACITY.search(text or ""))
+
+
+def json_in_text(text: str) -> Any:
+    """Parse a JSON object out of model text (bare, fenced, or surrounded by prose).
+
+    Raises ``ProviderError("invalid_output")`` when no candidate parses."""
     candidates = [text.strip()]
     fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S | re.I)
     if fence:
@@ -149,6 +169,11 @@ def _json_in_text(text: str) -> Any:
         except ValueError:
             continue
     raise ProviderError("invalid_output", 0)
+
+
+# Private names kept as aliases for existing importers.
+_classify = classify_failure
+_json_in_text = json_in_text
 
 
 def _usage(reply: dict) -> dict:
