@@ -1,0 +1,305 @@
+"""Grok through the local ``grok`` CLI (SuperGrok subscription): text and JSON schema, no tools.
+
+Each call runs ``grok --prompt-file <tmp> --output-format json --tools ""`` once from a
+fresh empty temp directory. ``--prompt-file`` alone starts a headless run (a bare ``-p``
+needs an inline prompt, which would put the prompt in argv). Tools stay off (``--tools ""``
+also turns X search off, MISTAKES #13), the permission mode stays at its default, and
+``--always-approve`` is never passed (MISTAKES #14). The X fetch is a separate module.
+
+Errors carry a return code and a fixed category only, never CLI stdout/stderr
+(MISTAKES #19). Stderr that says a ``--tools`` entry "names no tool" fails closed
+(MISTAKES #17). Typed errors are raised outside any ``except`` block so neither
+``__cause__`` nor ``__context__`` can hold CLI text.
+
+User-level config probe (grok 1.0.70, ``grok inspect`` from an empty temp dir, no model
+calls). Headless grok still discovers: ``$GROK_HOME/config.toml``; global ``~/.claude/CLAUDE.md``
+and Claude/Cursor skills, rules, agents, MCP (``~/.claude.json``) and hooks
+(``~/.claude/settings.json``); cross-session memory; user plugins (and their hooks and skills)
+and ``$GROK_HOME`` rules/skills/agents. ``isolate_env`` turns off memory (``GROK_MEMORY=0``)
+and every ``GROK_{CLAUDE,CURSOR}_{AGENTS,HOOKS,MCPS,RULES,SKILLS}_ENABLED=0`` scan, which
+``grok inspect`` confirms as ``[disabled]``/``OFF (env)``, with ``GROK_HOME`` and so
+``auth.json`` left alone. Residual risk, no switch found: user-installed plugins (their
+hooks and skills), ``$GROK_HOME/config.toml`` itself and native ``$GROK_HOME`` rules/skills/
+agents/MCP still load. The tool list is empty (``--tools ""``), which bounds what they can do,
+but a plugin session_start hook could still run a command. Pointing ``GROK_HOME`` elsewhere
+would drop the login, so it is not used.
+"""
+
+import contextlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Mapping
+from typing import Any
+
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables import RunnableLambda
+
+from tradingagents.fork.errors import ProviderAuthError, ProviderError, ProviderRateLimited
+
+USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "reasoning_tokens",
+    "total_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+)
+
+DEFAULT_TIMEOUT = 180.0
+
+# Short fixed system prompt used with --system-prompt-override. The role's own system
+# prompt travels in the prompt file, so argv never carries role or market text.
+GENERIC_SYSTEM = (
+    "You are a precise text-completion engine. Follow the instructions in the user message "
+    "exactly and reply with only what they ask for."
+)
+
+_NO_TOOL = re.compile(r"names?\s+no\s+tool", re.I)
+_RATE = re.compile(r"rate.?limit|\b429\b|too many requests|quota|usage limit", re.I)
+_AUTH = re.compile(
+    r"not logged in|log ?in|unauthori[sz]ed|\b401\b|\b403\b|expired|authenticat|credential", re.I
+)
+
+
+# Even an EMPTY XAI_API_KEY switches grok from the grok.com subscription to API-key mode.
+# Every XAI_* var is dropped (key, base URL, ...), by prefix.
+API_PREFIX = "XAI_"
+
+# Env switches that stop grok scanning foreign/user-level config (probed with `grok inspect`).
+# GROK_HOME is untouched so auth.json (the grok.com login) stays reachable.
+ISOLATION_ENV = {
+    "GROK_MEMORY": "0",
+    **{
+        f"GROK_{vendor}_{kind}_ENABLED": "0"
+        for vendor in ("CLAUDE", "CURSOR")
+        for kind in ("AGENTS", "HOOKS", "MCPS", "RULES", "SKILLS")
+    },
+}
+
+
+def scrub_env(env: Mapping[str, str]) -> dict[str, str]:
+    """A copy of ``env`` without XAI_* API-billing vars (HOME, PATH, GROK_HOME kept). Never logged."""
+    return {k: v for k, v in env.items() if not k.startswith(API_PREFIX)}
+
+
+def isolate_env(env: Mapping[str, str]) -> dict[str, str]:
+    """``scrub_env`` plus the switches that turn off memory and Claude/Cursor config scanning."""
+    return {**scrub_env(env), **ISOLATION_ENV}
+
+
+def _text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            part.get("text", "") if isinstance(part, dict) else str(part) for part in content
+        )
+    return str(content)
+
+
+def render_prompt(messages: list[BaseMessage]) -> str:
+    """System, human and AI turns written out as one deterministic text prompt."""
+    system, turns = [], []
+    for message in messages:
+        if isinstance(message, SystemMessage):
+            system.append(_text(message.content))
+        elif isinstance(message, ToolMessage):
+            turns.append(f"[Tool result: {message.name or 'tool'}]\n{_text(message.content)}")
+        elif isinstance(message, AIMessage):
+            turns.append(f"[Assistant]\n{_text(message.content)}")
+        elif isinstance(message, HumanMessage):
+            turns.append(f"[User]\n{_text(message.content)}")
+        else:
+            turns.append(f"[{message.type.title()}]\n{_text(message.content)}")
+    parts = []
+    if system:
+        parts.append("[System]\n" + "\n\n".join(system))
+    parts.extend(turns)
+    return "\n\n".join(parts)
+
+
+def _classify(returncode: int, stderr: str, stdout: str) -> ProviderError:
+    """Typed error from a failed run. Keeps the category and return code only."""
+    blob = f"{stderr}\n{stdout}"
+    if _RATE.search(blob):
+        return ProviderRateLimited(returncode=returncode)
+    if _AUTH.search(blob):
+        return ProviderAuthError(returncode=returncode)
+    return ProviderError("cli_error", returncode)
+
+
+def _json_in_text(text: str) -> Any:
+    """Parse a JSON object out of model text (bare, fenced, or surrounded by prose)."""
+    candidates = [text.strip()]
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S | re.I)
+    if fence:
+        candidates.append(fence.group(1).strip())
+    start, end = text.find("{"), text.rfind("}")
+    if 0 <= start < end:
+        candidates.append(text[start : end + 1])
+    for candidate in candidates:
+        try:
+            return json.loads(candidate)
+        except ValueError:
+            continue
+    raise ProviderError("invalid_output", 0)
+
+
+def _usage(reply: dict) -> dict:
+    raw = reply.get("usage") if isinstance(reply.get("usage"), dict) else {}
+    return {key: int(raw.get(key) or 0) for key in USAGE_KEYS}
+
+
+def _usage_metadata(usage: dict) -> dict:
+    """LangChain ``usage_metadata``: grok's input_tokens is uncached only, so add the caches."""
+    cache_read = usage["cache_read_input_tokens"]
+    cache_create = usage["cache_creation_input_tokens"]
+    inp = usage["input_tokens"] + cache_read + cache_create
+    return {
+        "input_tokens": inp,
+        "output_tokens": usage["output_tokens"],
+        "total_tokens": usage["total_tokens"] or inp + usage["output_tokens"],
+        "input_token_details": {"cache_read": cache_read, "cache_creation": cache_create},
+        "output_token_details": {"reasoning": usage["reasoning_tokens"]},
+    }
+
+
+class ChatGrokBuild(BaseChatModel):
+    """A chat model that answers through ``grok`` headless mode, with every tool off."""
+
+    model: str = "grok-4.7"
+    effort: str | None = None
+    timeout: float = DEFAULT_TIMEOUT
+    grok_bin: str = "grok"
+    override_system: bool = False
+
+    @property
+    def _llm_type(self) -> str:
+        return "grok_build"
+
+    def build_argv(self, prompt_file: str, schema: dict | None = None) -> list[str]:
+        argv = [
+            self.grok_bin,
+            "--prompt-file", prompt_file,
+            "--output-format", "json",
+            "--tools", "",
+            "-m", self.model,
+        ]
+        if self.effort:
+            argv += ["--effort", self.effort]
+        if self.override_system:
+            argv += ["--system-prompt-override", GENERIC_SYSTEM]
+        if schema is not None:
+            argv += ["--json-schema", json.dumps(schema, sort_keys=True)]
+        return argv
+
+    def _run(self, prompt: str, schema: dict | None = None) -> dict:
+        # The cwd stays empty; the prompt file sits in a second throwaway dir, deleted after.
+        with (
+            tempfile.TemporaryDirectory(prefix="ta-grok-cwd-") as cwd,
+            tempfile.TemporaryDirectory(prefix="ta-grok-prompt-") as prompt_dir,
+        ):
+            prompt_path = os.path.join(prompt_dir, "prompt.txt")
+            with open(prompt_path, "w", encoding="utf-8") as fh:
+                fh.write(prompt)
+            failure: ProviderError | None = None
+            done = None
+            try:
+                done = subprocess.run(
+                    self.build_argv(prompt_path, schema),
+                    capture_output=True,
+                    text=True,
+                    timeout=self.timeout,
+                    cwd=cwd,
+                    stdin=subprocess.DEVNULL,
+                    env=isolate_env(os.environ),
+                )
+            except subprocess.TimeoutExpired:
+                failure = ProviderError("timeout")
+            except FileNotFoundError:
+                failure = ProviderError("not_installed")
+            except OSError:
+                failure = ProviderError("spawn_failed")
+        # Typed errors are raised outside any except block so __context__ stays empty.
+        if failure is not None:
+            raise failure
+        stderr, stdout = done.stderr or "", done.stdout or ""
+        if _NO_TOOL.search(stderr):  # fail closed even on exit 0 (MISTAKES #17)
+            raise ProviderError("tools_unverified", done.returncode)
+        if done.returncode != 0:
+            raise _classify(done.returncode, stderr, stdout)
+        reply = None
+        with contextlib.suppress(ValueError):
+            reply = json.loads(stdout)
+        if not isinstance(reply, dict):
+            raise ProviderError("bad_output", done.returncode)
+        if reply.get("error") or reply.get("is_error"):
+            raise _classify(done.returncode, "", json.dumps(reply.get("error", "")))
+        return reply
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
+        reply = self._run(render_prompt(messages))
+        return ChatResult(generations=[ChatGeneration(message=self._message(reply))])
+
+    def _message(self, reply: dict, content: str | None = None) -> AIMessage:
+        usage = _usage(reply)
+        return AIMessage(
+            content=reply.get("text", "") if content is None else content,
+            usage_metadata=_usage_metadata(usage),
+            response_metadata={
+                "model": self.model,
+                "usage": usage,
+                "cost_usd": reply.get("total_cost_usd"),
+                "stop_reason": reply.get("stopReason"),
+            },
+        )
+
+    def bind_tools(self, tools, **kwargs):
+        raise NotImplementedError("grok_build has no tool calling; map tool roles to chatgpt")
+
+    def with_structured_output(self, schema, **kwargs):
+        json_schema = schema.model_json_schema() if hasattr(schema, "model_json_schema") else schema
+
+        def call(prompt):
+            if isinstance(prompt, str):
+                messages = [HumanMessage(content=prompt)]
+            elif hasattr(prompt, "to_messages"):
+                messages = prompt.to_messages()
+            else:
+                messages = [
+                    m if isinstance(m, BaseMessage)
+                    else SystemMessage(content=m["content"]) if m.get("role") == "system"
+                    else HumanMessage(content=m["content"])
+                    for m in prompt
+                ]
+            reply = self._run(render_prompt(messages), json_schema)
+            out = reply.get("structured_output")
+            if out is None:
+                out = _json_in_text(reply.get("text") or "")
+            if hasattr(schema, "model_validate"):
+                try:
+                    return schema.model_validate(out)
+                except ValueError:
+                    pass
+                raise ProviderError("invalid_output", 0)
+            return out
+
+        return RunnableLambda(call)
+
+
+def create_client(model: str, effort: str | None = None, **kw) -> ChatGrokBuild:
+    """Registry factory: the chat model itself. Unknown extras (base_url, ...) are ignored."""
+    fields: dict[str, Any] = {"model": model, "effort": effort}
+    fields["grok_bin"] = kw.get("grok_bin") or os.environ.get("GROK_BIN") or (
+        shutil.which("grok") or "grok"
+    )
+    for key in ("timeout", "override_system", "callbacks"):
+        if kw.get(key) is not None:
+            fields[key] = kw[key]
+    return ChatGrokBuild(**fields)

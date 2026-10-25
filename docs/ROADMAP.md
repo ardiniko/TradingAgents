@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 18% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 48% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -43,27 +43,28 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
   - Accept: the grok fake fixtures' `usage` has all 6 measured keys (`input_tokens`, `output_tokens`, `reasoning_tokens`, `total_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`), and the shape test asserts all 6. Grok/codex error fixtures carry `"_unmeasured": true`.
   - Accept: the full suite and e2e stay green.
 
-## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: active
+## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: done
 Milestone: one analysis runs on ChatGPT + Claude + Grok subscriptions with a per-role map, capability checks, fallback and usage accounting.
 Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off (auth-adjacent) → tag v0.2.0
-- [ ] T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged · slice A · owns: every file PR #1564 touches (tradingagents/llm_clients/*claude_code*, tradingagents/llm_clients/factory.py, its tests) · deps: T0.1 · ETA 45m · attempts 0
+- [x] T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged · slice A · owns: every file PR #1564 touches (tradingagents/llm_clients/*claude_code*, tradingagents/llm_clients/factory.py, its tests) · deps: T0.1 · ETA 45m · attempts 0
   - Accept: `git fetch upstream pull/1564/head:upstream/pr-1564`, then cherry-pick its commits with no content changes beyond conflict resolution (listed in the commit message). Record the head SHA in the commit message.
   - Accept: the PR's own tests pass inside the PATH sandbox (fake claude), and the full suite is green.
-- [ ] T1.2 Role map, `llm_for(role)` seam, capability validation, fork provider registry · slice A · owns: tradingagents/fork/__init__.py, tradingagents/fork/roles.py, tradingagents/fork/config.py, tradingagents/fork/errors.py, tradingagents/fork/providers/registry.py, tradingagents/llm_clients/factory.py (one hook line), tradingagents/graph/setup.py, tradingagents/graph/trading_graph.py, tests/fork/test_roles.py · deps: T1.1 · ETA 1h30 · attempts 0
+- [x] T1.2 Role map, `llm_for(role)` seam, capability validation, fork provider registry · slice A · owns: tradingagents/fork/__init__.py, tradingagents/fork/roles.py, tradingagents/fork/config.py, tradingagents/fork/errors.py, tradingagents/fork/providers/registry.py, tradingagents/llm_clients/factory.py (one hook line), tradingagents/graph/setup.py, tradingagents/graph/trading_graph.py, tests/fork/test_roles.py · deps: T1.1 · ETA 1h30 · attempts 0
   - Accept: with no `fork` key in config, LLM construction and graph wiring match upstream exactly (existing tier tests untouched and green).
   - Accept: `config["fork"]["roles"]` maps every role in ARCHITECTURE's role table to `{provider, model, effort?, fallback[]}`. Env `TRADINGAGENTS_ROLE_<ROLE>=provider:model[:effort]` overrides it.
   - Accept: mapping the market, news or fundamentals analyst to `claude_code` or `grok_build` raises `RoleCapabilityError` at graph construction, naming the role.
   - Accept: the default fork role map equals the ARCHITECTURE table. ChatGPT model ids are validated against the provider's model list (mocked in tests). The actual ids are recorded in DECISIONS.
-- [ ] T1.3 claude_code isolation args + error mapping · slice B · owns: tradingagents/fork/providers/claude_args.py, tests/fork/test_claude_isolation.py · deps: T1.2 · ETA 45m · attempts 0
+- [x] T1.3 claude_code isolation args + error mapping · slice B · owns: tradingagents/fork/providers/claude_args.py, tradingagents/llm_clients/claude_code_client.py (seam only, ≤6 lines), tests/fork/test_claude_isolation.py · deps: T1.2 · ETA 45m · attempts 0
   - Accept: a unit test asserts the exact argv for plain and `--json-schema` calls:
     - it includes `-p`, `--tools ""`, `--setting-sources ""`, `--strict-mcp-config`, `--disable-slash-commands`, `--exclude-dynamic-system-prompt-sections`, `--no-session-persistence`, `--output-format json`, `--system-prompt <role prompt>`, `--model <alias>`, and optionally `--effort`;
     - cwd is a fresh temp dir;
     - env drops `CLAUDECODE` and `CLAUDE_CODE_*` session vars but keeps `HOME`/`PATH`;
     - the prompt goes via stdin.
-  - Accept: the flags reach PR #1564's client through its own config/kwargs. If it has no extension point, the only PR-file edit allowed is a one-line `extra_args` passthrough.
+  - Accept: PR #1564 has no extension point (argv is hard-coded in `ChatClaudeCode._run`, env inherited; T1.1 report). The only PR-file edit allowed is a seam of ≤6 added lines: an `extra_args: list[str]` field appended to the command, plus an `env: dict | None` field passed to `subprocess.run` (None = inherit, so upstream behaviour is unchanged). Everything else lives in `fork/providers/claude_args.py`. A diff test pins the seam size (DECISIONS #36).
+  - Accept: the PR's `RuntimeError` messages (which embed stderr/stdout tails) never reach logs or tracked files unfiltered. The fork wrapper maps them to typed errors carrying return code + category only (MISTAKES #19). A missing binary (`OSError`/`RuntimeError` from the lookup) → `ProviderAuthError("claude CLI not found")`.
   - Accept: `claude -p` JSON errors map to typed errors: `is_error` with a rate-limit text/subtype → `ProviderRateLimited`, not logged in → `ProviderAuthError`, anything else → `ProviderError`.
   - Accept: an `-m integration` test makes one live haiku call and asserts ≤2k cache-creation tokens.
-- [ ] T1.4 grok_build provider (text + JSON schema, no tools) · slice C · owns: tradingagents/fork/providers/grok_build.py, tradingagents/fork/providers/__init__.py, tests/fork/test_grok_build.py · deps: T1.2 · ETA 1h30 · attempts 0
+- [x] T1.4 grok_build provider (text + JSON schema, no tools) · slice C · owns: tradingagents/fork/providers/grok_build.py, tradingagents/fork/providers/__init__.py, tests/fork/test_grok_build.py · deps: T1.2 · ETA 1h30 · attempts 0
   - Accept: the LangChain `BaseChatModel` supports:
     - `invoke` returning text;
     - `with_structured_output(PydanticModel)` via `--json-schema`, parsing `structured_output` or else JSON `text`, and raising `ProviderError` when the output is invalid.
@@ -75,26 +76,51 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
     - timeout configurable (default 180s).
   - Accept: system/human/AI turns are rendered into one prompt deterministically (snapshot test).
   - Accept: exit codes and error JSON map to `ProviderAuthError` (expired login), `ProviderRateLimited` or `ProviderError`.
-- [ ] T1.5 Fork CLI group + `tradingagents doctor` · slice D · owns: tradingagents/fork/cli.py, tradingagents/fork/doctor.py, cli/main.py (one add_typer line), tests/fork/test_doctor.py · deps: T1.2 · ETA 1h · attempts 0
+- [x] T1.5 Fork CLI group + `tradingagents doctor` · slice D · owns: tradingagents/fork/cli.py, tradingagents/fork/doctor.py, cli/main.py (one add_typer line), tests/fork/test_doctor.py · deps: T1.2 · ETA 1h · attempts 0
   - Accept: `tradingagents doctor` prints, for each subscription:
     - the CLI path + version;
     - logged in yes/no (claude: `claude auth status`; grok: `grok models` header; chatgpt: token file present + refresh possible);
     - the estimated Grok expiry = `~/.grok/auth.json` mtime + 7 days, using `os.stat` only. The file is never opened (MISTAKES #4).
   - Accept: `doctor` exits 0 when all are OK, else 1. A test asserts the output contains no token-like strings.
   - Accept: `--json` gives machine output for the dashboard. `--live` makes one cheap call per provider.
-- [ ] T1.6 Fallback chain + per-role usage accounting · slice E · owns: tradingagents/fork/fallback.py, tradingagents/fork/usage.py, tests/fork/test_fallback.py, tests/fork/test_usage.py, tests/e2e/test_role_map_e2e.py · deps: T1.2 · ETA 1h15 · attempts 0
+- [x] T1.6 Fallback chain + per-role usage accounting · slice E · owns: tradingagents/fork/fallback.py, tradingagents/fork/usage.py, tradingagents/fork/roles.py, tradingagents/fork/providers/registry.py, tradingagents/graph/trading_graph.py (small hooks), tests/fork/test_fallback.py, tests/fork/test_usage.py, tests/e2e/test_role_map_e2e.py · deps: T1.2, T1.3, T1.4 · ETA 1h30 · attempts 0
+  - Accept: the registry's `claude_code` entry builds the fork client (`fork.providers.claude_args.create_client`, lazy import) rather than the plain PR client, so every fork Claude call gets the isolation flags and typed errors (T1.3 follow-up).
+  - Accept: the checkpoint run signature includes the resolved fork role map, even when the fork is enabled only by `TRADINGAGENTS_FORK=1`, so a resume never mixes role maps (T1.2 follow-up).
   - Accept: a role wrapper retries along its fallback chain on `ProviderRateLimited`/`ProviderAuthError`. It only falls back to providers capable of that role, and logs `fallback_from`.
   - Accept: per-role calls, input/output tokens (claude/grok JSON usage, OpenAI usage) and wall ms are written to `<results>/<ticker>/<date>/fork_usage.json`.
   - Accept: an offline E2E with the default fork role map (fake chatgpt model + fake claude/grok CLIs) passes, and its usage file lists roles on all three providers.
-- [ ] T1.7 Live smoke: one real analysis on the three subscriptions · slice F · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.3, T1.4, T1.5, T1.6 · ETA 30m · attempts 0
+- [x] T1.8 Subscription-only env guard for the CLI providers · slice F · owns: tradingagents/fork/providers/claude_args.py, tradingagents/fork/providers/grok_build.py, tradingagents/fork/doctor.py, tests/fork/test_subscription_env.py · deps: T1.3, T1.4, T1.5 · ETA 45m · attempts 0
+  - Accept: the grok child env never contains `XAI_API_KEY` (even an empty value switches grok to API-key mode; measured 2026-10-25). The claude child env never contains `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_BASE_URL`. `CLAUDE_CODE_OAUTH_TOKEN`, `HOME`, `PATH`, `CLAUDE_CONFIG_DIR` and `GROK_HOME` are kept. A test sets each scrubbed var (empty and non-empty) and asserts it is absent from the env passed to subprocess.
+  - Accept: `doctor` runs its claude/grok probes with the same scrubbed env, so it reports the subscription state the app will actually use. It also warns `api_key_in_environment` (without the value) when any of those vars is set in the parent env, at any value.
+  - Accept: `doctor --live` uses the chatgpt quick model from the default role map (`gpt-6-luna`, DECISIONS #37) instead of the unverified `gpt-5-mini`.
+  - Accept: the full suite + e2e stay green.
+- [x] T1.9 Fork usage on the CLI path (stream_run) · slice G · owns: cli/run.py (one small hook), tradingagents/graph/trading_graph.py (only if the hook belongs there), tests/fork/test_cli_usage.py · deps: T1.6 · ETA 30m · attempts 0
+  - Accept: a CLI run (`tradingagents --ticker … --date … --save --no-show --analysts …`, which goes through `stream_run`, not `propagate`) with the fork on writes `<results>/<ticker>/<date>/fork_usage.json`, same content shape as the propagate path. With the fork off, no file is written and CLI behaviour is unchanged (existing CLI tests green). Tested offline with the e2e fakes.
+- [x] T1.7 Live smoke: one real analysis on the three subscriptions · slice F · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.3, T1.4, T1.5, T1.6, T1.8, T1.9 · ETA 30m · attempts 0
   - Accept: `uv run pytest -m integration tests/integration/test_live_smoke.py` runs one US ticker for the last trading day with the default role map. It records wall time, calls per provider and Claude tokens to `docs/probes/<date>-smoke.md`.
   - Accept: the doctor `--live` check runs first. If a login is missing, the test is skipped and the item is marked `[?]` for the owner.
+- [x] T1.10 Gate fix: ChatGPT errors trigger fallback · slice A · owns: tradingagents/fork/fallback.py, tests/fork/test_fallback_chatgpt.py · deps: T1.6 · ETA 45m · attempts 0
+  - Accept: `_Chain.invoke` converts the ChatGPT client's errors to typed fork errors before the `FALLBACK_ON` check, using lazy isinstance on `openai.RateLimitError` (→ `ProviderRateLimited`), `openai.AuthenticationError`/`PermissionDeniedError` and `chatgpt_auth.ChatGPTAuthError` (→ `ProviderAuthError`). Only the category is logged, and the typed error is raised `from None` with `__context__` cleared, so raw text never travels.
+  - Accept: an offline test where a fake ChatGPT 429 on a ChatGPT-primary role (e.g. research_manager → fallback claude_code opus) ends with `fallback_from: chatgpt` in fork_usage.json. Other openai errors (400, validation) still propagate unchanged.
+- [x] T1.11 Gate fix: doctor tells subscription from API-billed login · slice B · owns: tradingagents/fork/doctor.py, tests/fork/test_doctor_subscription.py, tests/fork/fakes/fixtures/claude_auth_*.json · deps: T1.8 · ETA 45m · attempts 1
+  - Accept: `probe_claude` reads `claude auth status` JSON and accepts only `apiProvider == "firstParty"` with an `authMethod` in the set observed on the owner's subscription login. Capture that set from one real run, redacted to keys plus the authMethod/apiProvider values (no email/org) and stored as a fixture. Anything else → `logged_in=false, error_category="not_subscription"`. `subscriptionType` is not used, because it is known to be unreliable.
+  - Accept: the Grok live check goes through `_registry_live("grok_build", GROK_MODEL)` (the app's real argv: `--prompt-file`, `--output-format json`, `--tools ""`, empty temp cwd, scrubbed env, fail-closed on "names no tool"), not a bare `-p` from the caller's cwd.
+  - Accept: doctor reports the CLI versions and warns `untested_cli_version` when `claude`/`grok` differ from the versions tested in DECISIONS (claude 2.1.310, grok 1.0.70; a constant in doctor.py).
+- [x] T1.12 Gate fix: CLI provider hardening · slice C · owns: tradingagents/fork/providers/claude_args.py, tradingagents/fork/providers/grok_build.py, tests/fork/test_provider_hardening.py · deps: T1.8 · ETA 45m · attempts 0
+  - Accept: in claude_args, only `FileNotFoundError` maps to `ProviderAuthError("not_installed")`. Any other `OSError` (E2BIG, PermissionError) → `ProviderError("spawn_failed")`, which does not trigger fallback. Tests cover both.
+  - Accept: `max_retries` is removed from the claude_args passthrough (fork always uses 0). A test asserts an extra `max_retries` kwarg is ignored or rejected.
+  - Accept: grok's `scrub_env` drops every `XAI_*` var, not just `XAI_API_KEY`. A test covers it.
+  - Accept: every typed error raised from a CLI failure has both `__cause__` and `__context__` free of raw CLI output (raise with `from None`, then clear `__context__`, e.g. by raising outside the except block). A test walks the chain.
+  - Accept: probe (docs only, no model calls) whether grok loads user-level `~/.grok` config, MCP servers, hooks or instructions in headless mode, and whether a flag or env disables that without losing the login. Record the finding in the task report. If a safe switch exists, use it in the argv with a test; if not, note the residual risk.
+- [x] T1.13 Gate fix: live smoke passes for real · slice D · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.10, T1.11, T1.12 · ETA 20m · attempts 0
+  - Accept: after T1.10–T1.12 merge, `uv run pytest -m integration tests/integration/test_live_smoke.py -v` passes live once (green, not skipped). The raw pytest summary + fork_usage totals are saved to `docs/probes/2026-10-25-smoke-verified.md`, with no secrets. One live run; at most one rerun for an environment cause, recorded.
 
-## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: todo
+## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: active
 Milestone: the sentiment analyst sees Grok X sentiment plus free retail data, degrades cleanly, respects look-ahead, picks analysts per asset class, and the `scan` command works.
 Gate: full + e2e green · tester runs `scan` + one live analysis and checks the report sections · advisor sign-off → tag v0.3.0
 - [ ] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
-  - Accept: the argv is `grok -p --output-format streaming-json --max-turns 6 --disallowed-tools <every non-X tool>`, with the default permission mode and an empty temp cwd (MISTAKES #13, #14, #17).
+  - Accept: the argv is `grok --prompt-file <tmp> --output-format streaming-json --max-turns 6 --disallowed-tools <every non-X tool>`, with the default permission mode and an empty temp cwd (MISTAKES #13, #14, #17; `-p` can't be combined with `--prompt-file`, T1.4).
+  - Accept (fail-open guard, advisor gate 1): a denylist fails open when a grok update adds a tool. So the X fetch runs only when `grok --version` equals the version tested for this denylist (constant shared with doctor); any other version → `unavailable: untested_cli_version` (degraded), no call. Before trying a denylist, re-probe the allowlist forms once (≤2 live calls) to check whether any `--tools` value now keeps X search; prefer an allowlist if one works.
     - The denylist covers both `run_terminal_cmd` and `run_terminal_command`, plus write, search_replace, read_file, list_dir, grep, glob, web_search, web_fetch, open_page*, Agent/spawn_subagent, scheduler_*, workflow, monitor, use_tool, search_tool, image_* and *_to_video.
     - A unit test asserts the exact argv. Stderr containing "names no tool" → `ProviderError` (fail closed).
     - An `-m integration` test checks the live tool list under this argv contains no shell or file tool.
@@ -125,6 +151,9 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: with Grok down, a scan is still produced with `degraded: true`.
   - Accept: `--analyze-top K` runs analyses sequentially for the top K symbols not in the watchlist.
   - Accept: the global file lock `<fork home>/run.lock` (fcntl) makes a second holder fail fast with `AlreadyRunning`.
+- [ ] T2.6 Phase 1 should-fixes: doctor grok probes isolated + ChatGPT retries pinned · slice E · owns: tradingagents/fork/doctor.py, tradingagents/fork/providers/registry.py, tests/fork/test_phase1_followups.py · deps: — · ETA 30m · attempts 0
+  - Accept: `doctor.scrubbed_env("grok")` returns `grok_build.isolate_env(environ)`, so the `--version`/`models` probes run with the same isolated env as the app (advisor gate 1 round 2). Test asserts the GROK_* isolation switches are present in the probe env.
+  - Accept: the fork-built ChatGPT client (registry `chatgpt` factory) has its SDK `max_retries` pinned to 0 when the fork is on, so a 429 reaches the fallback chain without SDK backoff delays. Upstream's own retry settings are untouched when the fork is off. Check where upstream passes `max_retries` (TRADINGAGENTS_LLM_MAX_RETRIES) and document it. Test both.
 
 ## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: todo
 Milestone: the weekday timer runs the scan + watchlist, records every decision, and writes a digest. Lean profile measured.

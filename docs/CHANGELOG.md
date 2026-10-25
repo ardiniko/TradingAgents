@@ -4,6 +4,22 @@ Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this for
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-25 · Phase 1: Subscription providers & role map
+- T1.13 Gate fix: live smoke passes for real (v0.1.13)
+- T1.11 Gate fix: doctor tells subscription from API-billed login (v0.1.12)
+- T1.12 Gate fix: CLI provider hardening (v0.1.11)
+- T1.10 Gate fix: ChatGPT errors trigger fallback (v0.1.10)
+- T1.7 Live smoke: one real analysis on the three subscriptions (v0.1.9)
+- Fork defaults in .env.example: TRADINGAGENTS_FORK=1 + chatgpt tier provider/models
+- T1.9 Fork usage on the CLI path (stream_run) (v0.1.8)
+- T1.6 Fallback chain + per-role usage accounting (v0.1.7)
+- T1.8 Subscription-only env guard for the CLI providers (v0.1.6)
+- T1.5 Fork CLI group + tradingagents doctor (v0.1.5)
+- T1.4 grok_build provider (text + JSON schema, no tools) (v0.1.4)
+- T1.3 claude_code isolation args + error mapping (v0.1.3)
+- T1.2 Role map, llm_for(role) seam, capability validation, fork provider registry (v0.1.2)
+- T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged (v0.1.1)
+
 ## [0.1.0] - 2026-10-25 · Phase 0: Baseline & offline harness
 - T0.6 Gate fix: close sandbox bypasses + measured grok fake shape (v0.0.6)
 - T0.5 Gate fix: probe script safe to rerun (v0.0.5)

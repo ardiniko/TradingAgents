@@ -14,6 +14,8 @@ from tradingagents.dataflows.config import run_config, run_config_context, set_c
 from tradingagents.dataflows.date_window import get_current_date, is_historical
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.default_config import DEFAULT_CONFIG
+from tradingagents.fork import usage as fork_usage
+from tradingagents.fork.roles import llm_for, role_map_signature
 from tradingagents.llm_clients import create_tier_client, tier_provider
 from tradingagents.memory import TradingMemoryLog, settlement
 from tradingagents.memory.reflection import Reflector
@@ -98,12 +100,15 @@ class TradingAgentsGraph:
             self.deep_thinking_llm,
             self.conditional_logic,
             max_tool_rounds,
+            self.config,
+            extra,
         )
 
         self.propagator = Propagator(
             max_recur_limit=max_recur_limit,
         )
-        self.reflector = Reflector(self.quick_thinking_llm)
+        self.reflector = Reflector(llm_for("memory_reflection", default_llm=self.quick_thinking_llm,
+                                           config=self.config, cache=self.graph_setup.role_llm_cache, extra=extra))
 
         # Graph-shape-affecting run choices, kept for the checkpoint signature.
         self.selected_analysts = tuple(selected_analysts)
@@ -162,6 +167,7 @@ class TradingAgentsGraph:
             "analysts=parallel",
             "memory=parallel",
             f"settings={digest}",
+            *([f"fork={fork_sig}"] if (fork_sig := role_map_signature(self.config)) else []),
         ])
 
     def propagate(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
@@ -290,13 +296,18 @@ class TradingAgentsGraph:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         return Path(self.config["results_dir"]) / "reports" / f"{safe_ticker_component(ticker)}_{stamp}"
 
+    def _fork_role_cache(self):
+        return getattr(getattr(self, "graph_setup", None), "role_llm_cache", None)
+
     def create_run_state(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
         """Build a run's initial state; propagate() and the CLI both start here.
 
         Injects the resolved instrument identity for every agent (#814). The
         memory log's lessons are not here: the graph's Memory Log step settles
         and loads them alongside the analysts (see ``_memory_step``).
+        Also starts the run's fork usage accounting from zero.
         """
+        fork_usage.reset_run_usage(self._fork_role_cache())
         return self.propagator.create_initial_state(
             company_name,
             trade_date,
@@ -359,7 +370,8 @@ class TradingAgentsGraph:
         """Record a finished run: its state log, and its decision in the memory log
         for reflection on the next same-ticker run. propagate() and the CLI both end here."""
         self._log_state(trade_date, final_state)
-        decision = final_state.get("final_trade_decision")
+        fork_usage.write_run_usage(self._fork_role_cache(), self.config.get("results_dir"), company_name, trade_date)
+        decision =final_state.get("final_trade_decision")
         if not decision:
             logger.warning("No final decision for %s on %s; nothing added to the memory log",
                            company_name, trade_date)

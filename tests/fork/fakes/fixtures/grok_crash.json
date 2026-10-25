@@ -1,0 +1,1 @@
+{"_unmeasured": true, "_fake": {"exit_code": 2, "stdout": false, "stderr": "panic: boom for leaky.person@example.com xai-SECRETTOKEN123456"}}

@@ -1,0 +1,63 @@
+1 help exit=0
+53:│ doctor    Check each subscription: CLI path and version, login state,        │
+2 doctor exit=0
+chatgpt: OK
+  logged in: yes
+claude: OK
+  cli: /home/x/.local/bin/claude  version: 2.1.310
+  logged in: yes
+grok: OK
+  cli: /home/x/.local/bin/grok  version: 1.0.70
+  logged in: yes
+  estimated expiry: 2026-11-01T01:42:40+00:00
+overall: OK
+2b json exit=0
+['subscriptions', 'ok', 'warnings'] ['chatgpt', 'claude', 'grok'] True []
+3 warn exit=0
+chatgpt: OK
+  logged in: yes
+claude: OK
+  cli: /home/x/.local/bin/claude  version: 2.1.310
+  logged in: yes
+grok: OK
+  cli: /home/x/.local/bin/grok  version: 1.0.70
+  logged in: yes
+  estimated expiry: 2026-11-01T01:42:40+00:00
+warning: api_key_in_environment: XAI_API_KEY set in the environment (ignored by the CLI providers; unset it)
+overall: OK
+4 live exit=0
+chatgpt: OK
+  logged in: yes
+  live: ok
+claude: OK
+  cli: /home/x/.local/bin/claude  version: 2.1.310
+  logged in: yes
+  live: ok
+grok: OK
+  cli: /home/x/.local/bin/grok  version: 1.0.70
+  logged in: yes
+  estimated expiry: 2026-11-01T01:42:40+00:00
+  live: ok
+overall: OK
+5 guard
+    raise RoleCapabilityError(
+        f"role '{role}' uses tools, but provider '{candidate.provider}' cannot do tool calling; "
+        f"map '{role}' to a tool-capable provider such as chatgpt")
+tradingagents.fork.errors.RoleCapabilityError: role 'market_analyst' uses tools, but provider 'claude_code' cannot do tool calling; map 'market_analyst' to a tool-capable provider such as chatgpt
+6 e2e
+.........                                                                [100%]
+9 passed, 1606 deselected in 5.12s
+7
+grep exit(1=none)=0
+7 note: grep produced no output lines = no matches
+
+=== Gate raw output (2026-10-25T05:45:15+00:00, HEAD 3ab7a98) ===
+$ uv run pytest -q --no-header -p no:cacheprovider
+1600 passed, 1 skipped, 14 deselected, 20 warnings, 105 subtests passed in 20.66s
+exit 0
+$ uv run pytest -m e2e -q --no-header -p no:cacheprovider
+9 passed, 1606 deselected in 5.29s
+exit 0
+$ uv run ruff check .
+All checks passed!
+exit 0

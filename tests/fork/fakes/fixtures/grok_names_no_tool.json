@@ -1,0 +1,1 @@
+{"_unmeasured": true, "text": "canned grok reply", "stopReason": "end_turn", "usage": {"input_tokens": 1, "output_tokens": 1, "reasoning_tokens": 0, "total_tokens": 2, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}, "_fake": {"exit_code": 0, "stderr": "warning: --tools entry 'XSearch' names no tool; every tool stays on"}}
