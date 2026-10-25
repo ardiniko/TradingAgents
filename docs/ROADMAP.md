@@ -265,7 +265,7 @@ Gate: full + e2e green · tester screenshots of the accuracy page · advisor sig
   - Accept: shows hit-rate + mean excess by PM provider, asset class and horizon, with n. Groups with n<20 are labelled "not significant". Any historical backtest is labelled "contaminated: model knows the future".
 - [ ] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
   - Accept: config `shadow.portfolio_manager = "chatgpt:deep"` (off by default) re-runs only the PM step on the alternate provider with identical inputs. It records a decision with `shadow=1` that is never shown as the main call; the accuracy page compares them.
-- [~] T5.4 Upstream sync script · slice D · owns: scripts/sync-upstream.sh, tests/fork/test_sync_upstream.py · deps: — · ETA 45m · attempts 0
+- [x] T5.4 Upstream sync script · slice D · owns: scripts/sync-upstream.sh, tests/fork/test_sync_upstream.py · deps: — · ETA 45m · attempts 0
   - Accept: the script:
     - fetches upstream with `--no-tags`;
     - creates `sync/upstream-<date>` from develop;
