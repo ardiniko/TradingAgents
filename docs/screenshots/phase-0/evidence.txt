@@ -26,8 +26,9 @@ $ uv run tradingagents --help
 │                                                   skips the prompt           │
 exit=0
 
+[SUPERSEDED — pre-T0.5 dry run (still lists grok-x-allowlist); see the "Gate round 2b" block at the end for the current plan]
 $ uv run python scripts/probe_subscriptions.py
-claude-plain: ["claude", "-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--no-session-persistence", "--output-format", "json", "--system-prompt", "You are a terse probe. Answer in at most ten words."]
+claude-plain:["claude", "-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--no-session-persistence", "--output-format", "json", "--system-prompt", "You are a terse probe. Answer in at most ten words."]
 claude-schema: ["claude", "-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--no-session-persistence", "--output-format", "json", "--system-prompt", "You are a terse probe. Answer in at most ten words.", "--json-schema", "{\"type\": \"object\", \"properties\": {\"answer\": {\"type\": \"string\"}, \"ok\": {\"type\": \"boolean\"}}, \"required\": [\"answer\", \"ok\"]}"]
 grok-no-tools: ["grok", "-p", "Reply with the single word: pong.", "--output-format", "json", "--tools", ""]
 grok-x-allowlist: ["grok", "-p", "Use your X search tools. How many posts mentioning $NVDA were published in the last 24 hours? Reply with one number and one short sentence.", "--output-format", "json", "--tools", "x_keyword_search,x_semantic_search,x_thread_fetch"]
@@ -82,4 +83,17 @@ $ uv run pytest -m e2e -q --no-header -p no:cacheprovider
 exit 0
 $ uv run ruff check .
 All checks passed!
+exit 0
+
+=== Gate round 2b (2026-10-25T05:00:27+00:00, HEAD a2547b8) ===
+Code unchanged since the round-2 block: `git diff --stat 0e3ea19 a2547b8` →
+     docs/screenshots/phase-0/evidence.txt | 13 +++++++++++++
+     1 file changed, 13 insertions(+)
+$ uv run python scripts/probe_subscriptions.py   (dry run, post-T0.5)
+claude-plain: ["claude", "-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--no-session-persistence", "--out
+claude-schema: ["claude", "-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--no-session-persistence", "--ou
+grok-no-tools: ["grok", "-p", "Reply with the single word: pong.", "--output-format", "json", "--tools", ""]
+grok-x-denylist-stream: ["grok", "-p", "Use your X search tools. How many posts mentioning $NVDA were published in the last 24 hours? Reply with one number and one short sentence.", "--output-format", "streaming-json", "
+chatgpt-provider: ["<tradingagents.llm_clients chatgpt provider>"]
+(dry run: pass --live to execute; <= 6 calls)
 exit 0
