@@ -3,9 +3,27 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from tradingagents.fork import doctor as d
 
 FIXTURES = Path(__file__).parent / "fakes" / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def no_real_cli_client(monkeypatch):
+    from tradingagents.fork.providers import registry
+
+    def blocked(*a, **k):
+        raise AssertionError("doctor test built a real CLI client; stub live_calls")
+
+    monkeypatch.setattr(registry, "create_registered_client", blocked)
+
+
+def test_guard_blocks_unstubbed_registry_live():
+    statuses = {"grok": d.Status(cli_path="/usr/bin/grok", logged_in=True)}
+    d.live_checks(statuses)   # no stub: the guard raises inside, live_checks reports failure
+    assert statuses["grok"].live == "failed"
 
 
 def which(name):
