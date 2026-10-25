@@ -48,6 +48,45 @@ class CallUsage(BaseCallbackHandler):
         self._lock = threading.Lock()
         self.cb_in = self.cb_out = self.tap_in = self.tap_out = 0
         self.tapped = False
+        # provider invocations seen inside this facade call (T2.9): by callback and by CLI tap
+        self.cb_starts = self.cb_errors = self.tap_runs = self.tap_errors = 0
+
+    def on_chat_model_start(self, serialized, messages, **kwargs):
+        with self._lock:
+            self.cb_starts += 1
+
+    def on_llm_start(self, serialized, prompts, **kwargs):
+        with self._lock:
+            self.cb_starts += 1
+
+    def on_llm_error(self, error, **kwargs):
+        with self._lock:
+            self.cb_errors += 1
+
+    def note_run(self, ok: bool) -> None:
+        """One CLI ``_run`` happened (the tap); ``ok`` False when it raised."""
+        with self._lock:
+            self.tap_runs += 1
+            if not ok:
+                self.tap_errors += 1
+
+    def invocations(self, *, failed: bool = False, typed: bool = False) -> tuple[int, int]:
+        """``(succeeded, failed)`` provider invocations of this facade call.
+
+        Counted where the provider is invoked (callback start/error, CLI ``_run``), so a
+        structured attempt that errors and the free-text retry upstream makes each count, and
+        so does a LangChain-internal retry. The larger of the two sources wins (they see the
+        same invocations). Nothing seen (a test double): one invocation, ok unless ``failed``.
+        A typed provider error nobody saw as an invocation error still counts one failure.
+        """
+        with self._lock:
+            starts, errors = max(self.cb_starts, self.tap_runs), max(self.cb_errors, self.tap_errors)
+        if starts == 0:
+            return (0, 1) if failed else (1, 0)
+        errors = min(errors, starts)
+        if failed and typed and errors == 0:
+            errors = 1
+        return starts - errors, errors
 
     def on_llm_end(self, response, **kwargs):
         for generations in getattr(response, "generations", None) or []:
@@ -93,10 +132,17 @@ def tap_cli_usage(llm: Any) -> Any:
         return llm
 
     def tapped(*args, **kwargs):
-        reply = run(*args, **kwargs)
         collector = _CURRENT.get()
-        if collector is not None and isinstance(reply, Mapping):
-            collector.add_cli_usage(reply.get("usage"))
+        try:
+            reply = run(*args, **kwargs)
+        except BaseException:
+            if collector is not None:
+                collector.note_run(False)
+            raise
+        if collector is not None:
+            collector.note_run(True)
+            if isinstance(reply, Mapping):
+                collector.add_cli_usage(reply.get("usage"))
         return reply
 
     tapped._usage_tap = True   # type: ignore[attr-defined]
@@ -121,7 +167,13 @@ class UsageRecorder:
             self._roles = {}
 
     def record(self, role: str, provider: str, model: str, *, ok: bool, wall_ms: int,
-               input_tokens: int = 0, output_tokens: int = 0, fallback_from: str | None = None) -> None:
+               input_tokens: int = 0, output_tokens: int = 0, fallback_from: str | None = None,
+               calls: int | None = None, failures: int | None = None) -> None:
+        """One facade call. ``calls``/``failures`` override the default one-or-the-other count
+        with the provider invocations the call really made (T2.9); ``ok`` still says whether
+        the facade call as a whole was served."""
+        n_ok = calls if calls is not None else (1 if ok else 0)
+        n_fail = failures if failures is not None else (0 if ok else 1)
         with self._lock:
             entry = self._roles.setdefault(role, {**_blank(), "provider": None, "model": None,
                                                   "fallback_from": None, "by_provider": {}})
@@ -130,12 +182,40 @@ class UsageRecorder:
                 target["wall_ms"] += wall_ms
                 target["input_tokens"] += input_tokens
                 target["output_tokens"] += output_tokens
-                target["calls" if ok else "failures"] += 1
+                target["calls"] += n_ok
+                target["failures"] += n_fail
             part["model"] = model
             if ok:
                 entry["provider"], entry["model"] = provider, model
                 if fallback_from:
                     entry["fallback_from"] = fallback_from
+
+    def record_external(self, name: str, provider: str, model: str, usage: Any, status: str,
+                        reason: str | None = None) -> None:
+        """A non-LLM-facade provider call (the X fetch): one call, its own token tally and status.
+
+        ``usage`` is the provider's usage dict (``wall_ms`` plus grok's token keys); only ints
+        are read. Only the fixed ``status``/``reason`` categories are stored (MISTAKES #19).
+        """
+        usage = usage if isinstance(usage, Mapping) else {}
+        tokens_in = (_int(usage.get("input_tokens")) + _int(usage.get("cache_read_input_tokens"))
+                     + _int(usage.get("cache_creation_input_tokens")))
+        tokens_out = _int(usage.get("output_tokens"))
+        total = _int(usage.get("total_tokens")) or tokens_in + tokens_out
+        wall_ms = _int(usage.get("wall_ms"))
+        with self._lock:
+            entry = self._roles.setdefault(name, {**_blank(), "provider": provider, "model": model,
+                                                  "fallback_from": None, "by_provider": {},
+                                                  "total_tokens": 0, "status": None, "reason": None})
+            part = entry["by_provider"].setdefault(provider, {"model": model, **_blank()})
+            for target in (entry, part):
+                target["calls"] += 1
+                target["wall_ms"] += wall_ms
+                target["input_tokens"] += tokens_in
+                target["output_tokens"] += tokens_out
+            entry["total_tokens"] = entry.get("total_tokens", 0) + total
+            entry["provider"], entry["model"], part["model"] = provider, model, model
+            entry["status"], entry["reason"] = str(status), (str(reason) if reason else None)
 
     def snapshot(self, **meta) -> dict:
         with self._lock:
@@ -144,21 +224,50 @@ class UsageRecorder:
         for entry in roles.values():
             for key in totals:
                 totals[key] += entry[key]
+            entry["invocations"] = entry["calls"] + entry["failures"]
+        totals["invocations"] = totals["calls"] + totals["failures"]
         return {**meta, "roles": roles, "totals": totals}
 
 
+_ACTIVE: UsageRecorder | None = None   # the recorder of the run in progress (RoleLLM's)
+
+
+def set_active(recorder: UsageRecorder | None) -> None:
+    global _ACTIVE
+    _ACTIVE = recorder
+
+
+def record_external(name: str, provider: str, model: str, usage: Any, status: str,
+                    reason: str | None = None) -> bool:
+    """Record a non-facade provider call on the current run's recorder (the one RoleLLM uses).
+
+    No recorder (fork off, or no graph built) is a no-op. Never raises. Returns whether recorded.
+    """
+    recorder = _ACTIVE
+    if recorder is None:
+        return False
+    try:
+        recorder.record_external(name, provider, model, usage, status, reason)
+        return True
+    except Exception as exc:   # noqa: BLE001 - accounting must not fail an analysis
+        logger.warning("external usage not recorded (%s)", type(exc).__name__)
+        return False
+
+
 def recorder_for(cache: dict | None) -> UsageRecorder:
-    """The recorder living in ``cache`` (created on first use)."""
+    """The recorder living in ``cache`` (created on first use); it becomes the active one."""
     if cache is None:
         return UsageRecorder()
     if USAGE_KEY not in cache:
         cache[USAGE_KEY] = UsageRecorder()
+    set_active(cache[USAGE_KEY])
     return cache[USAGE_KEY]
 
 
 def reset_run_usage(cache: dict | None) -> None:
     if cache and USAGE_KEY in cache:
         cache[USAGE_KEY].reset()
+        set_active(cache[USAGE_KEY])
 
 
 def write_run_usage(cache: dict | None, results_dir: Any, ticker: str, trade_date: str) -> Path | None:
