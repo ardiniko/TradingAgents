@@ -1,0 +1,1 @@
+{"result": "Claude usage limit reached. Your limit will reset at 5pm.", "structured_output": null, "is_error": true, "session_id": "fake-claude-session", "total_cost_usd": 0, "duration_ms": 50, "usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}, "_fake": {"exit_code": 1}}

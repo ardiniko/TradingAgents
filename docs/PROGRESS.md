@@ -2,9 +2,18 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 0 (baseline) on `phase/0-baseline` · Next: T0.1, T0.2, T0.3, T0.4 (one parallel wave, disjoint files) · Blockers: none. The `e2e` check is red until T0.2 (expected). Owner-only: T3.7 (enable the timer).
+- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.1 (cherry-pick upstream PR #1564; alone, owns factory.py) · Blockers: none.
+  - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 Phase 0 gate PASS (round 2b, advisor) → v0.1.0 tagged, merged to develop. Next: Phase 1 on phase/1-subscriptions, starting T1.1.
+- 2026-10-25 T0.6 merged: guard inspects every argv/shell token with the passed env PATH; wraps os.exec*/spawn*/posix_spawn/pty.spawn; per-test CLAUDE_CONFIG_DIR + GROK_HOME (doc 05-configuration.md); 6-key grok usage. Full 1425 passed + e2e green → v0.0.6.
+- 2026-10-25 T0.5 merged: probe drops the allowlist call, 33-name denylist, aborts on "names no tool", refuses overwrite (--suffix), errors as rc+category only. Full 1400 passed + e2e green → v0.0.5.
+- 2026-10-25 Phase 0 gate round 1: tester 5/5 pass; advisor PASS WITH FIXES (5 must-fixes) → added T0.5 (probe safety) and T0.6 (sandbox bypasses + grok fixture shape); MISTAKES #19–#20, DECISIONS #33–#34; T3.5 must pass --analysts.
+- 2026-10-25 T0.3 merged: probe script + docs/probes/2026-10-25.md. The Grok X allowlist failed; a denylist + streaming-json works (≈50s, 38k tokens). T2.1 tightened, MISTAKES #13/#14/#17/#18, DECISIONS #31–#32. The builder exceeded the live-call budget (≈$0.9 notional quota). Full + e2e green → v0.0.4. Phase 0 tasks all done.
+- 2026-10-25 T0.1 merged: autouse `_cli_sandbox` blocks real claude/grok/codex (RealCLIBlocked), fakes in tests/fork/fakes (FAKE_CLI_SCRIPT, FAKE_CLI_LOG; error fixtures are guessed wording, not measured), full 1379 passed + e2e green → v0.0.3.
+- 2026-10-25 T0.2 merged: offline CLI E2E (3 tests, scripted model + vendor fixtures), full + e2e green → v0.0.2. Stop gate e2e no longer red.
+- 2026-10-25 T0.4 merged (FORK.md), full suite green → v0.0.1. T0.1–T0.3 builders still running.
 - 2026-10-25 Kickoff complete. Docs written. Factory wiring verified (fast checks on .py and non-.py files; full suite green via uv, 1361 passed). Branches main → develop → phase/0-baseline. GitHub Actions disabled on the fork. Remote `upstream` added with `--no-tags`.
 - 2026-10-25 Critic round (advisor): PASS WITH FIXES. The owner accepted every recommendation except the dashboard: read + trigger runs instead of read-only (DECISIONS #17–#26).
 - 2026-10-25 Probes: isolated `claude -p` uses 1.1k tokens/2.3s; `grok -p` takes 4.4s; Grok subscription has X search tools (DECISIONS #9).

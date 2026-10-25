@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 0% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
+Overall: 18% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -8,18 +8,18 @@ followed by indented `Accept:` lines (each becomes a test).
 Tasks with the same slice letter in a wave never share files; shared files (pyproject.toml, uv.lock, factory.py, graph/*.py, fork/cli.py, fork/daily.py) belong to one task per wave.
 All new code lives under `tradingagents/fork/`, `tests/fork/`, `tests/e2e/`, `scripts/`. Upstream files are touched only at the seams listed in ARCHITECTURE.
 
-## Phase 0 — Baseline & offline harness · branch phase/0-baseline · ETA 3h · status: active
+## Phase 0 — Baseline & offline harness · branch phase/0-baseline · ETA 3h · status: done
 Milestone: the suite stays green under uv, an offline E2E drives one full analysis, real subscription CLIs can never run in tests, and live probe numbers are recorded.
 Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develop, tag v0.1.0
-- [ ] T0.1 PATH sandbox + fake subscription CLIs · slice A · owns: tests/fork/__init__.py, tests/fork/sandbox.py, tests/fork/fakes/**, tests/fork/test_sandbox.py, tests/conftest.py (one line) · deps: — · ETA 45m · attempts 0
+- [x] T0.1 PATH sandbox + fake subscription CLIs · slice A · owns: tests/fork/__init__.py, tests/fork/sandbox.py, tests/fork/fakes/**, tests/fork/test_sandbox.py, tests/conftest.py (one line) · deps: — · ETA 45m · attempts 0
   - Accept: in every non-integration test, `shutil.which()` for `claude`, `grok` and `codex` resolves into `tests/fork/fakes/bin`, and a subprocess call to a real binary path (e.g. `~/.local/bin/claude`) raises `RealCLIBlocked`.
   - Accept: the fake `claude` and fake `grok` replay canned JSON chosen by env `FAKE_CLI_SCRIPT`. They append argv + stdin to `$FAKE_CLI_LOG`. With `--json-schema` they return `structured_output` (claude) / JSON `text` (grok), in the shapes measured on 2026-10-25 (see DECISIONS #9).
   - Accept: the full suite still passes (≥1361 passed, 0 failed), and `tests/conftest.py` changes by exactly one line.
-- [ ] T0.2 Offline E2E of one analysis run · slice B · owns: tests/e2e/**, pyproject.toml ([tool.pytest] markers/addopts only) · deps: — · ETA 1h30 · attempts 0
+- [x] T0.2 Offline E2E of one analysis run · slice B · owns: tests/e2e/**, pyproject.toml ([tool.pytest] markers/addopts only) · deps: — · ETA 1h30 · attempts 0
   - Accept: `uv run pytest -m e2e` runs the real CLI entry (`tradingagents --ticker AAPL --date 2026-10-01 --save --no-show`) through the full upstream graph. It uses a scripted tool-calling fake chat model and recorded vendor fixtures under `tests/e2e/fixtures/`, and opens no sockets (the existing `_no_network` fixture stays active).
   - Accept: it asserts the report tree, `complete_report.html` and a parsed final rating exist under a tmp results dir.
   - Accept: an `e2e` marker is registered. The default run excludes it (`-m "not integration and not e2e"`). The e2e run takes < 60s.
-- [ ] T0.3 Subscription probe script + recorded numbers · slice C · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py, docs/probes/** · deps: — · ETA 45m · attempts 0
+- [x] T0.3 Subscription probe script + recorded numbers · slice C · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py, docs/probes/** · deps: — · ETA 45m · attempts 0
   - Accept: `uv run python scripts/probe_subscriptions.py` (no flag) prints the planned argv only. Its JSON parsers for `claude -p` and `grok -p` output are unit-tested on recorded samples.
   - Accept: `--live` makes ≤6 cheap calls:
     - isolated `claude -p` with haiku, plain and with `--json-schema`;
@@ -28,10 +28,22 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
     - one tiny `chatgpt` call.
   - Accept: `--live` writes `docs/probes/<date>.md` with argv, wall ms, tokens, and whether the X tools actually ran (from grok JSON). No tokens or credentials appear in the file.
   - Accept: the live run is executed once by the builder (a few cents of subscription quota), and its findings decide the X allowlist used in T2.1.
-- [ ] T0.4 FORK.md entry point · slice D · owns: FORK.md · deps: — · ETA 20m · attempts 0
+- [x] T0.4 FORK.md entry point · slice D · owns: FORK.md · deps: — · ETA 20m · attempts 0
   - Accept: FORK.md covers the fork's purpose, the three subscription logins (`claude` login, `grok login`, `tradingagents login chatgpt`), "subscriptions only, never API keys or token proxies", the upstream sync policy, and links to docs/. README.md is not modified.
+- [x] T0.5 Gate fix: probe script safe to rerun · slice A · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py · deps: T0.3 · ETA 30m · attempts 0
+  - Accept: the `grok-x-allowlist` call is removed from the plan (its 2026-10-25 result stays recorded in the md).
+  - Accept: `X_DENYLIST` = the exact T2.1 list, including both `run_terminal_cmd` and `run_terminal_command`, `open_page*`, `scheduler_*`, `spawn_subagent`, `use_tool`, `search_tool`, `image_*`, `*_to_video` (exact names taken from the grok tool listing in DECISIONS #9). A unit test asserts the list.
+  - Accept: `run_cli` aborts (no further calls) if stderr contains "names no tool". A unit test covers it.
+  - Accept: `--live` refuses to write when `docs/probes/<date>.md` already exists (exit 2, message), unless `--suffix` is given. A unit test covers it.
+  - Accept: no raw stderr reaches any written file. Errors are recorded as return code + category `auth|rate_limit|timeout|other`. A unit test feeds stderr with an email/token-like string and asserts it is absent from the output.
+- [x] T0.6 Gate fix: close sandbox bypasses + measured grok fake shape · slice B · owns: tests/fork/sandbox.py, tests/fork/test_sandbox.py, tests/fork/fakes/** · deps: T0.1 · ETA 45m · attempts 0
+  - Accept: `check_command` inspects every argv element and every shell token (`sh -c`, `bash -lc`, `env claude`, `cd x && ~/.local/bin/claude`, `shell=True` strings) whose basename is in `CLI_NAMES`. It resolves bare names with `shutil.which(name, path=<env PATH passed to Popen, else os.environ>)`. One test per bypass.
+  - Accept: `os.execv*`/`os.execl*`, `os.spawn*`, `os.posix_spawn`/`os.posix_spawnp` and `pty.spawn` are guarded the same way, with tests.
+  - Accept: `install()` also points `CLAUDE_CONFIG_DIR` (and `GROK_HOME`/the grok home env var, if the Grok docs in ~/.grok/docs name one) at a per-test tmp dir, so even a bypass hits a binary with no login.
+  - Accept: the grok fake fixtures' `usage` has all 6 measured keys (`input_tokens`, `output_tokens`, `reasoning_tokens`, `total_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`), and the shape test asserts all 6. Grok/codex error fixtures carry `"_unmeasured": true`.
+  - Accept: the full suite and e2e stay green.
 
-## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: todo
+## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: active
 Milestone: one analysis runs on ChatGPT + Claude + Grok subscriptions with a per-role map, capability checks, fallback and usage accounting.
 Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off (auth-adjacent) → tag v0.2.0
 - [ ] T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged · slice A · owns: every file PR #1564 touches (tradingagents/llm_clients/*claude_code*, tradingagents/llm_clients/factory.py, its tests) · deps: T0.1 · ETA 45m · attempts 0
@@ -67,7 +79,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: `tradingagents doctor` prints, for each subscription:
     - the CLI path + version;
     - logged in yes/no (claude: `claude auth status`; grok: `grok models` header; chatgpt: token file present + refresh possible);
-    - the Grok token expiry, read from the auth file's expiry field only.
+    - the estimated Grok expiry = `~/.grok/auth.json` mtime + 7 days, using `os.stat` only. The file is never opened (MISTAKES #4).
   - Accept: `doctor` exits 0 when all are OK, else 1. A test asserts the output contains no token-like strings.
   - Accept: `--json` gives machine output for the dashboard. `--live` makes one cheap call per provider.
 - [ ] T1.6 Fallback chain + per-role usage accounting · slice E · owns: tradingagents/fork/fallback.py, tradingagents/fork/usage.py, tests/fork/test_fallback.py, tests/fork/test_usage.py, tests/e2e/test_role_map_e2e.py · deps: T1.2 · ETA 1h15 · attempts 0
@@ -82,7 +94,13 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
 Milestone: the sentiment analyst sees Grok X sentiment plus free retail data, degrades cleanly, respects look-ahead, picks analysts per asset class, and the `scan` command works.
 Gate: full + e2e green · tester runs `scan` + one live analysis and checks the report sections · advisor sign-off → tag v0.3.0
 - [ ] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
-  - Accept: `fetch_x_sentiment(symbol, trade_date)` calls `grok -p` with the X-tool allowlist from docs/probes and a JSON schema:
+  - Accept: the argv is `grok -p --output-format streaming-json --max-turns 6 --disallowed-tools <every non-X tool>`, with the default permission mode and an empty temp cwd (MISTAKES #13, #14, #17).
+    - The denylist covers both `run_terminal_cmd` and `run_terminal_command`, plus write, search_replace, read_file, list_dir, grep, glob, web_search, web_fetch, open_page*, Agent/spawn_subagent, scheduler_*, workflow, monitor, use_tool, search_tool, image_* and *_to_video.
+    - A unit test asserts the exact argv. Stderr containing "names no tool" → `ProviderError` (fail closed).
+    - An `-m integration` test checks the live tool list under this argv contains no shell or file tool.
+    - X ran only if the stream shows a completed `x_*` tool call. Otherwise the result is `unavailable: x_not_run`.
+    - Timeout 300s. Budget ≈50s and ≈38k Grok tokens per fetch, at most one fetch per (symbol, date).
+  - Accept: `fetch_x_sentiment(symbol, trade_date)` calls Grok with that argv and a JSON schema:
     - `score` −1..1, `post_volume_trend`, `themes[]`;
     - `notable_posts[{url, author, ts, text≤280}]`;
     - `warnings[]` (pump/bot/coordinated).
@@ -125,6 +143,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
   - Accept: the installer is idempotent, supports `--uninstall` and prints the next trigger. Tests never enable the units.
 - [ ] T3.5 Watchlist + `tradingagents daily` + digest · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/cli.py, examples/watchlist.example.toml, pyproject.toml, uv.lock, tests/fork/test_daily.py, tests/fork/test_digest.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0
   - Accept: reads `<fork home>/watchlist.toml` (warns above 10 symbols). Weekends and NYSE holidays → "market closed", exit 0 (`exchange_calendars`; test 2026-11-26).
+  - Accept: every analysis that `daily`, `scan --analyze-top` or a dashboard job starts passes `--analysts` explicitly, along with every other value the CLI would otherwise prompt for. A test runs with stdin closed and asserts no prompt or hang (DECISIONS #33).
   - Accept: order of work: health snapshot → scan → tickers in sequence, under the run lock. A second instance exits 3 with "already running".
   - Accept: one ticker's failure doesn't stop the rest. The run status is ok/degraded/failed.
   - Accept: the digest is written to `<fork home>/digests/YYYY-MM-DD.md` + `.html` (escaped). It holds rating, one-line thesis, change vs the previous decision, degraded flags, and calls/tokens/time per provider.

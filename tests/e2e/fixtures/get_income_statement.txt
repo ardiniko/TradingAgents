@@ -1,0 +1,2 @@
+Date,Total Revenue,Net Income
+2026-06-30,94000000000,24500000000

@@ -14,12 +14,22 @@ _Read the rules before every phase. Every 3-strike failure and every escaped bug
 10. Upstream files change only at the seams listed in ARCHITECTURE. New code goes to `tradingagents/fork/`, `tests/fork/`, `tests/e2e/`, `scripts/`.
 11. The repo is public. Never commit `.env`, a watchlist, reports, `decisions.db`, digests, X payloads or probe output containing tokens/personal data.
 12. Never map a tool-using role (market/news/fundamentals analysts) to a CLI provider; the config must reject it.
-13. `grok --tools ""` also disables the X search tools. The X sentiment fetch needs the explicit allowlist measured in docs/probes.
-14. Never run `grok` with `--always-approve`, terminal tools or file tools from the app.
+13. `grok --tools ""` and an `x_*` allowlist both leave Grok with no X search. The X fetch uses a **denylist** (`--disallowed-tools …`) plus `--max-turns`, and `--output-format streaming-json` to prove X ran (docs/probes/2026-10-25.md, DECISIONS #31).
+14. Never run `grok` with `--always-approve`, `--permission-mode auto|bypassPermissions|dontAsk|acceptEdits`, or terminal/file/web/agent tools from the app. Keep the default permission mode, an empty temp cwd, and a denylist covering every non-X tool under every name variant (`run_terminal_cmd` and `run_terminal_command`, `Shell`, …).
 15. `.env.example` is tracked: create `.env` by copying it, never by moving it.
 16. Untrusted text (posts, news, web pages) goes into prompts as quoted data and into HTML only autoescaped.
+17. Never pass an unverified tool name to `grok --tools`. An unknown name makes Grok warn "names no tool" and turn on **every** tool, including the shell. Check stderr for that warning and fail closed.
+18. Live probes stay inside their stated call budget. Re-runs and experiments get a new line in the probe file and count against the budget.
+19. Never write raw CLI stderr or stdout into a tracked file. Record return code + a fixed error category only (stderr can carry emails or account text; the repo is public).
+20. Automated runs (daily, scan, dashboard jobs) pass every CLI option explicitly (`--analysts`, ticker, date, provider settings). The bare CLI prompts through questionary and hangs unattended.
 
 ## Log (latest first)
+### 2026-10-25 · T0.3 · Grok X-tool allowlist failed; one probe ran with every tool on
+- Class: spec ambiguity
+- Cause: the brief assumed `--tools x_keyword_search,…` would allowlist X search. X search is a backend tool and doesn't match those names. The builder also tried `--tools XSearch`; Grok treated that as "names no tool" and enabled every tool, giving a 22-turn, 616k-token run. Headless default permissions refuse calls nobody can approve, so the shell was not approved. The builder also made extra live calls beyond the ≤6 budget (about $0.9 notional, from subscription quota).
+- Fix: the X fetch uses a denylist + `--max-turns 6` + streaming-json detection. T2.1 must also deny every non-X tool under both shell-name variants and fail closed on the "names no tool" warning.
+- Prevention rule: #13, #14, #17, #18.
+
 ### 2026-10-25 · kickoff · `.env.example` disappeared from the working tree
 - Class: environment
 - Cause: during setup, `.env.example` was moved (not copied) to `.env` while adding the FRED key. The SEC/FRED lines also stayed commented, so they would not load.

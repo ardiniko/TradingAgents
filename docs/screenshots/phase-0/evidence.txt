@@ -1,0 +1,99 @@
+$ uv run tradingagents --help
+                                                                                
+ Usage: tradingagents [OPTIONS] COMMAND [ARGS]...                               
+                                                                                
+ TradingAgents CLI: Multi-Agents LLM Financial Trading Framework                
+                                                                                
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --checkpoint            --no-checkpoint           Enable/disable             │
+│                                                   checkpoint-resume (save    │
+│                                                   state after each node so a │
+│                                                   crashed run can resume).   │
+│                                                   Omit to honor              │
+│                                                   TRADINGAGENTS_CHECKPOINT_… │
+│ --clear-checkpoints                               Delete all saved           │
+│                                                   checkpoints before running │
+│                                                   (force fresh start).       │
+│ --portfolio                                <str>  JSON file with current     │
+│                                                   holdings and cash, so the  │
+│                                                   trader, risk and portfolio │
+│                                                   agents size against your   │
+│                                                   actual position.           │
+│ --ticker                                   <str>  Ticker to analyze, e.g.    │
+│                                                   NVDA or 0700.HK; skips the │
+│                                                   prompt                     │
+│ --date                                     <str>  Analysis date, YYYY-MM-DD; │
+│                                                   skips the prompt           │
+exit=0
+
+[SUPERSEDED — pre-T0.5 dry run (still lists grok-x-allowlist); see the "Gate round 2b" block at the end for the current plan]
+$ uv run python scripts/probe_subscriptions.py
+claude-plain:["claude", "-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--no-session-persistence", "--output-format", "json", "--system-prompt", "You are a terse probe. Answer in at most ten words."]
+claude-schema: ["claude", "-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--no-session-persistence", "--output-format", "json", "--system-prompt", "You are a terse probe. Answer in at most ten words.", "--json-schema", "{\"type\": \"object\", \"properties\": {\"answer\": {\"type\": \"string\"}, \"ok\": {\"type\": \"boolean\"}}, \"required\": [\"answer\", \"ok\"]}"]
+grok-no-tools: ["grok", "-p", "Reply with the single word: pong.", "--output-format", "json", "--tools", ""]
+grok-x-allowlist: ["grok", "-p", "Use your X search tools. How many posts mentioning $NVDA were published in the last 24 hours? Reply with one number and one short sentence.", "--output-format", "json", "--tools", "x_keyword_search,x_semantic_search,x_thread_fetch"]
+grok-x-denylist-stream: ["grok", "-p", "Use your X search tools. How many posts mentioning $NVDA were published in the last 24 hours? Reply with one number and one short sentence.", "--output-format", "streaming-json", "--disallowed-tools", "run_terminal_cmd,write,search_replace,Agent,web_search,web_fetch,read_file,grep,list_dir,glob", "--max-turns", "6"]
+chatgpt-provider: ["<tradingagents.llm_clients chatgpt provider>"]
+(dry run: pass --live to execute; <= 6 calls)
+exit=0
+
+$ uv run pytest -m e2e -q -p no:cacheprovider
+...                                                                      [100%]
+3 passed, 1390 deselected in 3.27s
+exit=0
+
+$ uv run pytest -m e2e -q -p no:cacheprovider -k report -v
+============================= test session starts ==============================
+platform linux -- Python 3.13.17, pytest-9.1.1, pluggy-1.7.0
+rootdir: /home/x/Documents/MYAPPS/TRADING/TradingAgents
+configfile: pyproject.toml
+testpaths: tests
+plugins: platformdirs-4.13.5, anyio-4.15.1, langsmith-0.14.12
+collected 1393 items / 1392 deselected / 1 selected
+
+tests/e2e/test_analysis_e2e.py .                                         [100%]
+
+====================== 1 passed, 1392 deselected in 2.75s ======================
+exit=0
+
+$ uv run python -c import shutil;print(shutil.which('claude'))
+/home/x/.local/bin/claude
+exit=0
+
+$ uv run pytest -q -p no:cacheprovider tests/fork/test_sandbox.py
+..................                                                       [100%]
+18 passed, 1 deselected in 1.42s
+exit=0
+
+--- notes ---
+help lists commands: login, logout (verified via grep of --help output)
+probe dry run contains: --tools "", --setting-sources "", --strict-mcp-config, grok --disallowed-tools denylist; ends "(dry run: pass --live ...)"
+report test (tests/e2e/test_analysis_e2e.py::test_the_report_tree_and_html_page_are_saved) asserts: exactly 1 saved report tree, *.md in each section dir, complete_report.md contains "Scripted", HTML page starts with <!doctype html and contains the rating, results/<TICKER>/<DATE>/message_tool.log exists
+sandbox: outside pytest which(claude)=/home/x/.local/bin/claude; tests/fork/test_sandbox.py 18 passed
+FORK.md: all docs/* links exist; only external link is upstream GitHub URL
+
+=== Gate round 2 raw output (2026-10-25T04:58:45+00:00, HEAD 0e3ea19) ===
+$ uv run pytest -q --no-header -p no:cacheprovider
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_bedrock_provider.py:74: could not import 'langchain_aws': No module named 'langchain_aws'
+1438 passed, 1 skipped, 5 deselected, 20 warnings, 100 subtests passed in 19.02s
+exit 0
+$ uv run pytest -m e2e -q --no-header -p no:cacheprovider
+3 passed, 1441 deselected in 3.50s
+exit 0
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+=== Gate round 2b (2026-10-25T05:00:27+00:00, HEAD a2547b8) ===
+Code unchanged since the round-2 block: `git diff --stat 0e3ea19 a2547b8` →
+     docs/screenshots/phase-0/evidence.txt | 13 +++++++++++++
+     1 file changed, 13 insertions(+)
+$ uv run python scripts/probe_subscriptions.py   (dry run, post-T0.5)
+claude-plain: ["claude", "-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--no-session-persistence", "--out
+claude-schema: ["claude", "-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--no-session-persistence", "--ou
+grok-no-tools: ["grok", "-p", "Reply with the single word: pong.", "--output-format", "json", "--tools", ""]
+grok-x-denylist-stream: ["grok", "-p", "Use your X search tools. How many posts mentioning $NVDA were published in the last 24 hours? Reply with one number and one short sentence.", "--output-format", "streaming-json", "
+chatgpt-provider: ["<tradingagents.llm_clients chatgpt provider>"]
+(dry run: pass --live to execute; <= 6 calls)
+exit 0

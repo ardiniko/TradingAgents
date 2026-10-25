@@ -28,7 +28,7 @@ No other users. Subscription OAuth must never be shared or exposed to other peop
    - Accept: the role map assigns every agent role a provider + model (+ effort), with env overrides `TRADINGAGENTS_ROLE_<ROLE>=provider:model`.
    - Accept: loading a config that maps a tool-using role (market/news/fundamentals analysts) to a CLI provider fails with a clear error.
    - Accept: on a rate-limit or auth error, a role falls back along its configured chain (only to capable providers). The fallback is logged.
-   - Accept: `tradingagents doctor` reports, for each subscription, logged-in yes/no, the expiry (Grok token), CLI version, and a 1-call live check when `--live` is passed.
+   - Accept: `tradingagents doctor` reports, for each subscription, logged-in yes/no, the CLI version, the estimated Grok expiry (auth-file mtime + 7 days, stat only), and a 1-call live check when `--live` is passed.
 3. **X sentiment & retail attention:**
    - Accept: for a live (today) run, the sentiment analyst receives the following, each with source, timestamp and links:
      - a Grok X-sentiment payload: score −1..1, post-volume trend, top themes, notable posts with URLs, pump/bot warnings;
@@ -97,8 +97,7 @@ None. Personal tool.
 - Dashboard: page render p95 < 300 ms from the local SQLite. No external CDN.
 
 ## Security & privacy
-- Subscription credentials stay in each CLI's own store (`~/.claude`, `~/.grok`, `~/.tradingagents/chatgpt-auth.json`). The fork never reads, copies, logs or proxies OAuth tokens.
-  - One exception: `doctor` may read only the expiry timestamp field of the Grok auth file.
+- Subscription credentials stay in each CLI's own store (`~/.claude`, `~/.grok`, `~/.tradingagents/chatgpt-auth.json`). The fork never opens, reads, copies, logs or proxies another tool's credential files or OAuth tokens. `doctor` estimates Grok expiry from the auth file's mtime only (stat, never open). Only upstream's own ChatGPT login code touches its own token file.
 - Claude: only the unmodified `claude` binary in headless mode (permitted for a subscriber's own scripts). No Agent SDK on subscription login, no direct OAuth calls to the API, no token proxies (CLIProxyAPI etc.): Anthropic prohibits these.
 - The dashboard binds to 127.0.0.1 and has no auth. Report paths are resolved inside the results dir only. Job inputs are validated (ticker regex, ISO date).
 - Secrets live in `.env` (gitignored). `.env.example` holds names only.

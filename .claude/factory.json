@@ -7,7 +7,7 @@
     "full": "uv run --quiet pytest -q --no-header -p no:cacheprovider",
     "e2e": "uv run --quiet pytest -m e2e -q --no-header -p no:cacheprovider"
   },
-  "app": { "start": "uv run tradingagents", "url": "" },
+  "app": { "start": "uv run tradingagents --help", "url": "" },
   "version": "FORK_VERSION",
   "branches": { "stable": "main", "integration": "develop" }
 }

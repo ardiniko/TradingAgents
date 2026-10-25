@@ -1,0 +1,1 @@
+{"result": "canned claude reply", "structured_output": null, "is_error": false, "session_id": "fake-claude-session", "total_cost_usd": 0.0123, "duration_ms": 1500, "usage": {"input_tokens": 120, "output_tokens": 45, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}, "_structured": {"rating": "Hold", "summary": "canned structured claude output"}}

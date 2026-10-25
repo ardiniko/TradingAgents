@@ -3,4 +3,12 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-10-25 · Phase 0: Baseline & offline harness
+- T0.6 Gate fix: close sandbox bypasses + measured grok fake shape (v0.0.6)
+- T0.5 Gate fix: probe script safe to rerun (v0.0.5)
+- T0.3 Subscription probe script + recorded numbers (v0.0.4)
+- T0.1 PATH sandbox + fake subscription CLIs (v0.0.3)
+- T0.2 Offline E2E of one analysis run (v0.0.2)
+- T0.4 FORK.md entry point (v0.0.1)
 - Kickoff: factory docs, uv lock + dev dependency group, Python 3.13 pin, fast-check scripts, placeholder compose.yaml, `.env.example` keys commented for subscription-only use (v0.0.0)

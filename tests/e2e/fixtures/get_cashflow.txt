@@ -1,0 +1,2 @@
+Date,Operating Cash Flow,Free Cash Flow
+2026-06-30,28000000000,24000000000
