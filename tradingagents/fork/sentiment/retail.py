@@ -13,7 +13,6 @@ truncated titles and fixed reason categories (MISTAKES #19).
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import UTC, datetime
 from typing import Literal
@@ -24,6 +23,7 @@ from tradingagents.dataflows.date_window import is_historical
 from tradingagents.dataflows.vendors.reddit import fetch_reddit_posts
 from tradingagents.dataflows.vendors.stocktwits import fetch_stocktwits_messages
 from tradingagents.fork.sentiment import apewisdom
+from tradingagents.fork.sentiment.x_grok import quote_json
 
 Status = Literal["ok", "withheld", "unavailable"]
 TITLE_MAX = 100
@@ -189,8 +189,11 @@ def collect(symbol: str, trade_date: str) -> RetailSummary:
 
 
 def _quote(title: str) -> str:
-    """A JSON string literal: quotes and control characters cannot break out of it."""
-    return json.dumps(_clean(title), ensure_ascii=False)
+    """A JSON string literal: quotes, control characters and ``<``/``>`` cannot break out of it.
+
+    Same quoting as the X block (ASCII-escaped, angle brackets as \\u003c/\\u003e), so a Reddit
+    title cannot forge an ``<end_of_*>`` or ``</system>`` marker (MISTAKES #16)."""
+    return quote_json(_clean(title))
 
 
 def _note(part) -> str | None:

@@ -16,23 +16,24 @@ calls). Headless grok still discovers: ``$GROK_HOME/config.toml``; global ``~/.c
 and Claude/Cursor skills, rules, agents, MCP (``~/.claude.json``) and hooks
 (``~/.claude/settings.json``); cross-session memory; user plugins (and their hooks and skills)
 and ``$GROK_HOME`` rules/skills/agents. ``isolate_env`` turns off memory (``GROK_MEMORY=0``)
-and every ``GROK_{CLAUDE,CURSOR}_{AGENTS,HOOKS,MCPS,RULES,SKILLS}_ENABLED=0`` scan, which
-``grok inspect`` confirms as ``[disabled]``/``OFF (env)``, with ``GROK_HOME`` and so
-``auth.json`` left alone. Residual risk, no switch found: user-installed plugins (their
-hooks and skills), ``$GROK_HOME/config.toml`` itself and native ``$GROK_HOME`` rules/skills/
-agents/MCP still load. The tool list is empty (``--tools ""``), which bounds what they can do,
-but a plugin session_start hook could still run a command. Pointing ``GROK_HOME`` elsewhere
-would drop the login, so it is not used.
+and every ``GROK_{CLAUDE,CURSOR}_{AGENTS,HOOKS,MCPS,RULES,SKILLS}_ENABLED=0`` scan.
+Those switches left user plugins (and their hooks), ``config.toml`` and native ``$GROK_HOME``
+rules/skills/agents/MCP loading, so T2.10 (DECISIONS #47) adds ``isolated_env``: ``HOME`` and
+``GROK_HOME`` point at a fresh temp dir whose ``.grok/`` holds only a symlink ``auth.json`` to
+the real login. ``grok inspect`` there shows no plugins, hooks, MCP, agents or permission rules
+(docs/probes/2026-10-25-grok-isolation.md). Every grok call from the app uses it.
 """
 
 import contextlib
 import json
+import logging
 import os
 import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from pathlib import Path
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -41,6 +42,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 
 from tradingagents.fork.errors import ProviderAuthError, ProviderError, ProviderRateLimited
+
+logger = logging.getLogger(__name__)
 
 USAGE_KEYS = (
     "input_tokens",
@@ -79,9 +82,10 @@ _AUTH = re.compile(
 API_PREFIX = "XAI_"
 
 # Env switches that stop grok scanning foreign/user-level config (probed with `grok inspect`).
-# GROK_HOME is untouched so auth.json (the grok.com login) stays reachable.
+# (``isolated_env`` also moves HOME/GROK_HOME to a per-run dir that links only auth.json.)
 ISOLATION_ENV = {
     "GROK_MEMORY": "0",
+    "GROK_DISABLE_AUTOUPDATER": "1",  # no background self-update swapping the pinned binary
     **{
         f"GROK_{vendor}_{kind}_ENABLED": "0"
         for vendor in ("CLAUDE", "CURSOR")
@@ -98,6 +102,39 @@ def scrub_env(env: Mapping[str, str]) -> dict[str, str]:
 def isolate_env(env: Mapping[str, str]) -> dict[str, str]:
     """``scrub_env`` plus the switches that turn off memory and Claude/Cursor config scanning."""
     return {**scrub_env(env), **ISOLATION_ENV}
+
+
+def auth_source(env: Mapping[str, str]) -> Path:
+    """Where the real login file lives (``$GROK_HOME/auth.json``, default ``~/.grok``).
+
+    Only the path is computed. The fork never opens it (MISTAKES #4)."""
+    home = env.get("GROK_HOME")
+    if not home:
+        home = os.path.join(env.get("HOME") or os.path.expanduser("~"), ".grok")
+    return Path(home) / "auth.json"
+
+
+@contextlib.contextmanager
+def isolated_env(env: Mapping[str, str]) -> Iterator[dict[str, str]]:
+    """``isolate_env`` plus a fresh per-run ``HOME`` and ``GROK_HOME`` (DECISIONS #47).
+
+    ``<tmp>/.grok/`` holds one SYMLINK, ``auth.json`` -> the real login file, so grok still
+    authenticates but finds no ``config.toml``, MCP declarations, user plugins/hooks/agents or
+    ``~/.claude`` settings (``HOME`` moved). The link is never opened by this process. The dir
+    is deleted when the run ends. A grok that replaced the link with a real file (token refresh)
+    is logged by category only: its content is never read.
+    """
+    base = isolate_env(env)
+    source = auth_source(env)
+    with tempfile.TemporaryDirectory(prefix="ta-grok-home-") as home:
+        grok_home = Path(home) / ".grok"
+        grok_home.mkdir(mode=0o700)
+        with contextlib.suppress(OSError):
+            (grok_home / "auth.json").symlink_to(source)
+        yield {**base, "HOME": home, "GROK_HOME": str(grok_home)}
+        link = grok_home / "auth.json"
+        if link.exists() and not link.is_symlink():
+            logger.warning("grok replaced the auth.json link during a run (token refresh?)")
 
 
 def _text(content: Any) -> str:
@@ -236,15 +273,16 @@ class ChatGrokBuild(BaseChatModel):
             failure: ProviderError | None = None
             done = None
             try:
-                done = subprocess.run(
-                    self.build_argv(prompt_path, schema),
-                    capture_output=True,
-                    text=True,
-                    timeout=self.timeout,
-                    cwd=cwd,
-                    stdin=subprocess.DEVNULL,
-                    env=isolate_env(os.environ),
-                )
+                with isolated_env(os.environ) as env:  # fresh HOME/GROK_HOME, auth symlink only
+                    done = subprocess.run(
+                        self.build_argv(prompt_path, schema),
+                        capture_output=True,
+                        text=True,
+                        timeout=self.timeout,
+                        cwd=cwd,
+                        stdin=subprocess.DEVNULL,
+                        env=env,
+                    )
             except subprocess.TimeoutExpired:
                 failure = ProviderError("timeout")
             except FileNotFoundError:
