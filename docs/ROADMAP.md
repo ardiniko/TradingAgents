@@ -176,7 +176,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: `retail._quote` reuses x_grok's quoting (ASCII-escaped JSON, `<`/`>` escaped), so a Reddit title can't forge `<end_of_*>` markers. Test it.
   - Accept: `run_cli` launches with `start_new_session=True`, and on timeout kills the whole process group (TERM, grace, KILL). A grandchild test covers it.
 
-## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: active (stacked on phase/2-sentiment while gate 2 runs)
+## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: done (v0.4.0)
 Milestone: the weekday timer runs the scan + watchlist, records every decision, and writes a digest. Lean profile measured.
 Gate: full + e2e green · tester runs `tradingagents daily` live once and reviews the digest · advisor sign-off → tag v0.4.0
 - [x] T3.1 Decision-log store (SQLite, append-only) · slice A · owns: tradingagents/fork/store/**, tests/fork/test_store.py · deps: T1.6 · ETA 1h30 · attempts 0

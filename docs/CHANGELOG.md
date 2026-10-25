@@ -3,6 +3,8 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-10-25 · Phase 3: Daily copilot (unattended)
 - T4.8 Home + cross-page polish: get_conn cross-thread fix (320-request stress test), health_banner, real sparklines, digest route, worker at boot, screenshots opt-in, WCAG AA palette (v0.3.5, phase/4)
 - T3.8 Daily robustness: SIGTERM cleanup, per-day idempotency, deadline (--deadline-min), stale reap, timer lock wait, group kill after exit (v0.3.4)
 - T3.9 CLI safety (no traceback locals, SIGTERM in the analysis CLI), DB backup before migration, release-worktree unit + installer preflight (v0.3.3)
