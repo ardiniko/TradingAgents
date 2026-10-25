@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% block title %}Scans{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/scans.css">{% endblock %}
+{% block content %}
+<div class="scans-head">
+  <h1 class="scans-title">Scans</h1>
+  <p class="scans-lede">What retail and X were talking about, ranked. Every scan keeps which sources answered and what it cost.</p>
+</div>
+
+{% call c.card("Scan history", meta=(("showing " ~ first ~ "-" ~ last ~ " of " ~ total) if scans else none), id="scan-history", flush=true) %}
+{% if scans %}
+{% call c.table(["Scan", "Taken", ">Top N", ">Rows", "Sources", "Status", ">Grok usage"], label="Scan history") %}
+  {% for s in scans %}
+  <tr data-scan="{{ s.id }}">
+    <td class="num"><a href="/scans/{{ s.id }}">#{{ s.id }}</a></td>
+    <td class="num" title="{{ s.created_at | stamp }} UTC">{{ s.created_at | stamp }}<span class="scans-age dim"> {{ s.created_at | age(now) }}</span></td>
+    <td class="num r">{{ s.top_n if s.top_n is not none else "-" }}</td>
+    <td class="num r">{{ s.n_rows }}</td>
+    <td>
+      <span class="scans-pills">
+      {% for src in s.sources %}{{ c.pill(src.name, src.tone, src.state, none, src.reason or src.detail) }}{% else %}<span class="dim">not recorded</span>{% endfor %}
+      </span>
+    </td>
+    <td>
+      {% if s.degraded %}
+      {{ c.badge("degraded", "warn") }}
+      {% for name, why in s.reasons %}<span class="scans-reason"><span class="dim">{{ name }}:</span> {{ why }}</span>{% endfor %}
+      {% else %}{{ c.badge("complete", "pos") }}{% endif %}
+    </td>
+    <td class="num r">
+      {% if s.usage %}<span title="{{ s.usage.total }} tokens">{{ s.usage.tokens }} tok</span> <span class="dim">/</span> {{ s.usage.wall }}{% else %}<span class="dim">none</span>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+{% endcall %}
+{% if pages > 1 %}
+<nav class="pager" aria-label="Scan pages">
+  {% if page > 1 %}<a class="btn" rel="prev" href="/scans?page={{ page - 1 }}">Newer</a>{% else %}<span></span>{% endif %}
+  <span class="num dim">page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a class="btn" rel="next" href="/scans?page={{ page + 1 }}">Older</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+{{ c.empty("No scans yet", "Run `tradingagents scan` and each ranking is kept here with its sources and cost.") }}
+{% endif %}
+{% endcall %}
+{% endblock %}

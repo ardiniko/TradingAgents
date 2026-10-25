@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% block title %}Scan #{{ scan.id }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/scans.css">{% endblock %}
+{% block content %}
+<div class="scans-head">
+  <p class="scans-back"><a href="/scans">All scans</a></p>
+  <h1 class="scans-title">Scan <span class="num">#{{ scan.id }}</span></h1>
+  <p class="scans-lede num">{{ scan.created_at | stamp }} UTC, {{ scan.created_at | age(now) }}</p>
+</div>
+
+<section class="scan-stats" aria-label="Scan summary">
+  {{ c.stat("Rows", scan.rows | length, ("top " ~ scan.top_n ~ " requested") if scan.top_n is not none else none) }}
+  {{ c.stat("Status", "degraded" if scan.degraded else "complete",
+            (scan.reasons | map("join", ": ") | join("; ")) if scan.reasons else "every source answered",
+            "warn" if scan.degraded else "pos") }}
+  {% if scan.usage %}
+  {{ c.stat("Grok usage", scan.usage.tokens ~ " tok", scan.usage.wall ~ " wall time") }}
+  {% else %}
+  {{ c.stat("Grok usage", "none", "no Grok call recorded") }}
+  {% endif %}
+  {% if scan.run_id %}<div class="stat tone-mute"><div class="stat-label">Run</div><div class="stat-value num"><a href="/runs/{{ scan.run_id }}">#{{ scan.run_id }}</a></div><div class="stat-sub">that recorded this scan</div></div>{% endif %}
+</section>
+
+<div class="scan-cols">
+  {% call c.card("Sources", id="sources") %}
+  {% if scan.sources %}
+  <ul class="src-list">
+    {% for s in scan.sources %}
+    <li class="src">
+      {{ c.pill(s.name, s.tone, s.state) }}
+      <span class="src-note">
+        {% if s.reason %}<span>{{ s.reason }}</span>{% endif %}
+        {% if s.detail %}<span class="dim">{{ s.detail }}</span>{% endif %}
+        {% if s.wall %}<span class="num dim">{{ s.wall }}</span>{% endif %}
+        {% for key, val in s.usage.items() if key != "wall_ms" %}<span class="num dim">{{ key | replace("_", " ") }} {{ val }}</span>{% endfor %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ c.empty("No source detail recorded") }}
+  {% endif %}
+  {% endcall %}
+
+  {% call c.card("Ranking formula", id="ranking") %}
+  <p class="formula num" id="ranking-formula">{{ scan.ranking }}</p>
+  {% if scan.ranking_current %}<p class="dim formula-note">The scan file is not available, so this is the current formula, not the stored one.</p>{% endif %}
+  {% if scan.files.md or scan.files.json %}
+  <p class="file-links">
+    {% if scan.files.md %}<a class="btn" href="/scans/{{ scan.id }}/file/md">Markdown report</a>{% endif %}
+    {% if scan.files.json %}<a class="btn" href="/scans/{{ scan.id }}/file/json">JSON file</a>{% endif %}
+  </p>
+  {% endif %}
+  {% endcall %}
+</div>
+
+{% call c.card("Ranked symbols", meta=(scan.rows | length ~ " rows"), id="ranked", flush=true) %}
+{% if scan.rows %}
+{% call c.table(["#", "Symbol", "Sources", ">Mentions", ">24h ago", ">Delta", ">Ape rank", ">X rank", "Score", "Narrative"], label="Ranked symbols") %}
+  {% for r in scan.rows %}
+  <tr data-symbol="{{ r.symbol }}"{% if r.unknown %} class="row-unknown"{% endif %}>
+    <td class="num dim">{{ r.position }}</td>
+    <td class="sym">
+      <a class="num strong" href="/tickers/{{ r.symbol | urlencode }}">{{ r.symbol }}</a>
+      {% if r.asset_class and not r.unknown %}<span class="dim sym-class">{{ r.asset_class }}</span>{% endif %}
+      {% if r.unknown %}{{ c.badge("unknown class", "warn", "No identity found for this symbol, so it is not analysed.") }}{% endif %}
+    </td>
+    <td>{% for s in r.sources %}{{ c.badge(s, "info") }} {% else %}<span class="dim">none</span>{% endfor %}</td>
+    <td class="num r">{{ r.mentions if r.mentions is not none else "-" }}</td>
+    <td class="num r">{{ r.prev if r.prev is not none else "-" }}</td>
+    <td class="num r{% if r.delta_n is not none %} {{ 'up' if r.delta_n > 0 else 'down' if r.delta_n < 0 else '' }}{% endif %}">{{ r.delta if r.delta is not none else "-" }}</td>
+    <td class="num r">{{ r.ape_rank if r.ape_rank is not none else "-" }}</td>
+    <td class="num r">{{ r.x_rank if r.x_rank is not none else "-" }}</td>
+    <td class="score">
+      {% if r.bar %}
+      <svg class="bar" viewBox="0 0 {{ r.bar.total }} 8" role="img" aria-label="Score {{ '%.3f' | format(r.score) }}">
+        <rect class="bar-track" x="0" y="2" width="{{ r.bar.total }}" height="4"/>
+        <rect class="bar-fill{% if r.bar.tone == 'neg' %} bar-neg{% endif %}" x="{{ r.bar.x }}" y="1" width="{{ r.bar.w }}" height="6"/>
+        <line class="bar-zero" x1="{{ r.bar.zero }}" x2="{{ r.bar.zero }}" y1="0" y2="8"/>
+      </svg>
+      <span class="num score-n">{{ "%.3f" | format(r.score) }}</span>
+      {% else %}<span class="dim">-</span>{% endif %}
+    </td>
+    <td class="narr">{% if r.narrative %}<blockquote class="quote">{{ r.narrative }}</blockquote>{% else %}<span class="dim">no narrative</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+{% endcall %}
+{% else %}
+{{ c.empty("This scan found nothing", "Every source returned no rows. The sources card says why.") }}
+{% endif %}
+{% endcall %}
+
+{% if scan.analyses %}
+{% call c.card("Follow-up analyses", meta=(scan.analyses | length), id="analyses", flush=true) %}
+{% call c.table(["Symbol", "Outcome", "Note"], label="Follow-up analyses") %}
+  {% for a in scan.analyses %}
+  <tr>
+    <td class="num strong"><a href="/tickers/{{ a.symbol | urlencode }}">{{ a.symbol }}</a></td>
+    <td>{{ c.badge(a.status or "skipped", "warn" if a.skipped else "mute") }}</td>
+    <td class="dim">{{ a.skipped or "" }}</td>
+  </tr>
+  {% endfor %}
+{% endcall %}
+{% endcall %}
+{% endif %}
+{% endblock %}
