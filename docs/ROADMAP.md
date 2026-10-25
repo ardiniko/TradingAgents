@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 0% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
+Overall: 3% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -28,7 +28,7 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
     - one tiny `chatgpt` call.
   - Accept: `--live` writes `docs/probes/<date>.md` with argv, wall ms, tokens, and whether the X tools actually ran (from grok JSON). No tokens or credentials appear in the file.
   - Accept: the live run is executed once by the builder (a few cents of subscription quota), and its findings decide the X allowlist used in T2.1.
-- [~] T0.4 FORK.md entry point · slice D · owns: FORK.md · deps: — · ETA 20m · attempts 0
+- [x] T0.4 FORK.md entry point · slice D · owns: FORK.md · deps: — · ETA 20m · attempts 0
   - Accept: FORK.md covers the fork's purpose, the three subscription logins (`claude` login, `grok login`, `tradingagents login chatgpt`), "subscriptions only, never API keys or token proxies", the upstream sync policy, and links to docs/. README.md is not modified.
 
 ## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: todo

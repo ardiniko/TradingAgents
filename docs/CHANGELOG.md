@@ -3,4 +3,5 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T0.4 FORK.md entry point (v0.0.1)
 - Kickoff: factory docs, uv lock + dev dependency group, Python 3.13 pin, fast-check scripts, placeholder compose.yaml, `.env.example` keys commented for subscription-only use (v0.0.0)
