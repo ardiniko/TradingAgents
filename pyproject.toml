@@ -66,8 +66,9 @@ tradingagents = ["assets/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers -m \"not integration\""
+addopts = "-ra --strict-markers -m \"not integration and not e2e\""
 markers = [
+    "e2e: offline end-to-end runs of the real entry points; run with -m e2e",
     "unit: fast isolated unit tests",
     "integration: tests requiring external services; run only when asked for, with -m integration",
     "smoke: quick sanity-check tests",
