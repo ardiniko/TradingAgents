@@ -3,6 +3,8 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+
+## [0.5.0] - 2026-10-25 · Phase 4: Local dashboard (read + trigger) — includes all work since v0.4.0 (Phase 5 code was gated separately in 0.6.0)
 - T5.8 Crypto entry bar + non-US forward entry close · T4.13 Orphan recovery under the run lock (v0.4.4)
 - T4.10 Jobs gated off by default + process-safety fixes · T5.7 Accuracy attribution, paired A/B, shadow isolation, recorder order · T4.12 Chart error/stale states · runs list counts main decisions only (v0.4.3)
 - T5.6 Honest settlement timing (entry after decided_at, exact dates, future as_of → exit 2, Hold band base×√h) · T4.11 Aligned-table CSP fix, cache-only ticker detail, symbol validation (v0.4.2)

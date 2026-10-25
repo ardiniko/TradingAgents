@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 99% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 100% of planned phases · ETA: ~36h agent time (≈5 overnight runs) · Current phase: follow-ups (Phases 0–5 released v0.1.0–v0.6.0)
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -210,7 +210,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
 - [x] T3.10 Release worktree for the timer (main, ops) · slice — · owns: — · deps: T3.8, T3.9 · ETA 20m · attempts 0
   - Accept: a detached worktree at the Phase 3 release tag under `~/.tradingagents/release/` (outside the dev repo's working tree), `.env` symlinked, `uv sync --frozen` run, the timer reinstalled from it (WorkingDirectory/ExecStart point at the release worktree), and the `systemd-run` doctor proof repeated from it. RUNBOOK documents how to roll the release forward.
 
-## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: active (stacked on phase/3-daily)
+## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: done (v0.5.0)
 Milestone: a localhost **dark trading-terminal** dashboard (owner choice, DECISIONS #45) showing every piece of data the fork collects: runs, decisions, reports, scans, X/retail sentiment, price charts with decision markers, per-provider usage and quota, health. It triggers jobs through a single-worker queue.
 Gate: full + e2e (CLI + web) green · tester click-through with screenshots in docs/screenshots/phase-4/ · advisor sign-off (security) → tag v0.5.0
 Design rules for every T4.x: a dense dark terminal look, using the builder's frontend-design skill:
@@ -258,7 +258,7 @@ Design rules for every T4.x: a dense dark terminal look, using the builder's fro
   - Accept: e2e screenshots are written only when `UPDATE_SCREENSHOTS=1`; otherwise they go to tmp. A normal e2e run must leave the git tree clean (currently every run rewrites docs/screenshots/phase-4/*.png).
   - Accept: a nav entry or link exists for every page (Reports, Jobs, Accuracy placeholder until T5.2). A visual pass at 1280 and 1920 shows no overflow or contrast issue, using the frontend-design skill.
 
-## Phase 5 — Forward scoring, A/B & upstream sync · branch phase/5-scoring · ETA 5h · status: active (stacked on phase/4-dashboard)
+## Phase 5 — Forward scoring, A/B & upstream sync · branch phase/5-scoring · ETA 5h · status: done (v0.6.0)
 Milestone: decisions are scored honestly forward, providers are compared on the final call, and upstream releases can be pulled in safely.
 Gate: full + e2e green · tester screenshots of the accuracy page · advisor sign-off → tag v0.6.0
 - [x] T5.1 Settlement engine + `tradingagents settle` · slice A · owns: tradingagents/fork/scoring.py, tradingagents/fork/cli.py, tradingagents/fork/daily.py, tests/fork/test_scoring.py · deps: T3.5 · ETA 1h30 · attempts 0
@@ -291,3 +291,12 @@ Gate: full + e2e green · tester screenshots of the accuracy page · advisor sig
 - [x] T4.12 Chart error/stale states (specific messages, stale notice, template guard) · slice C · owns: static/js/ticker.js, ticker_detail.html/.py/.css, tests · deps: T4.11 · attempts 0
 - [x] T4.13 Orphan recovery only under the run lock (skip when held) · slice D · owns: fork/jobs.py, tests · deps: T4.10 · attempts 0
 - [x] T5.8 Gate-5 round-2 fix: crypto entry = bar of decided_at's UTC date; non-US entry close searched forward; docstring; drop horizon_date · slice A · owns: fork/scoring.py, tests · deps: T5.6 · attempts 0
+
+## Follow-ups (post v0.6.0, non-blocking; DECISIONS #56)
+- [ ] T5.9 Non-US benchmark entry close searched forward (`_close_on_or_after(ref, entry)` for b0), plus a missing-index-bar test · slice A · owns: tradingagents/fork/scoring.py, tests/fork/test_t59_bench_entry.py · deps: T5.8 · ETA 20m · attempts 0
+  - Accept: a non-US decision whose benchmark index has no bar on the entry date uses the first index close on or after the entry date (≤5 days), never one before decided_at.
+- [ ] T4.14 Claim jobs with pid=None and set the pid only after spawn, so a second dashboard's orphan recovery can't hit the first dashboard's own process group in the lock hand-off window · slice B · owns: tradingagents/fork/jobs.py, tests/fork/test_t414_claim_pid.py · deps: T4.13 · ETA 20m · attempts 0
+  - Accept: between claim and spawn the job row has pid NULL; recovery treats NULL-pid `running` rows older than N minutes as orphaned without killing anything.
+- [?] T6.1 Owner: approve rolling the production timer from the v0.4.0 release clone to v0.6.0 (adds settle). Preconditions: settlements = 0, a `sqlite3 .backup` right before, steps in RUNBOOK. Not urgent: nothing is due before 2026-10-27 00:00Z.
+- [?] T6.2 Owner: decide whether to keep or remove the stray run #2 / decision 11 (a builder's manual live smoke, 2026-10-25). Deleting data needs owner sign-off.
+- [?] T6.3 Owner: `/approve` develop → main.

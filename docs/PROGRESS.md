@@ -2,13 +2,14 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Released: v0.1.0 (P0), v0.2.0 (P1), v0.3.0 (P2), v0.4.0 (P3). Integration line: `phase/5-scoring` (worktree `.claude/worktrees/integ-p5`); docs are edited there.
-- Phase 4 (dashboard): gate PASS (DECISIONS #55); tag v0.5.0 together with v0.6.0. Phase 5 (scoring): advisor **FAIL** (DECISIONS #52) → T5.6 (honest settlement timing) + T5.7 (accuracy attribution/pairing, shadow isolation, recorder order) running, then a scoped re-gate and real-data evidence (#7).
-- Timer: live on the release clone `~/.tradingagents/release/v0.4.0` (no `settle` code). **Do not roll it forward to any tag containing settle until the Phase 5 re-gate passes.** Next run: Mon 2026-10-26 12:00 GMT.
-- Owner items: decide whether to keep the stray run #2 / decision 11 (a builder's manual live smoke, DECISIONS #51 era); optional `loginctl enable-linger x`; workspace trust for `factory overnight`; `/approve` for main.
+- **All 6 phases released**: v0.1.0 (P0 baseline), v0.2.0 (P1 subscriptions), v0.3.0 (P2 X sentiment + scan), v0.4.0 (P3 daily), v0.5.0 (P4 dashboard), v0.6.0 (P5 scoring). Every gate passed with advisor sign-off. `develop` holds everything and is pushed. `main` is untouched until the owner runs `/approve`.
+- Timer: live on the release clone `~/.tradingagents/release/v0.4.0` (no settle). Next run Mon 2026-10-26 12:00 GMT. Moving it to v0.6.0 needs owner sign-off (T6.1, RUNBOOK "Pending owner sign-off").
+- Next (unattended-safe): follow-ups T5.9 (non-US benchmark entry forward) and T4.14 (job pid=None until spawn).
+- Owner items: T6.1 timer roll-forward; T6.2 keep or remove the stray run #2 / decision 11; T6.3 `/approve`; optional `loginctl enable-linger x`; workspace trust for `factory overnight`; the factory `has_code` SIGPIPE fix (MISTAKES #24).
 - Factory check may falsely skip (MISTAKES #24): verify directly with uv.
 
 ## Log (latest first)
+- 2026-10-25 ~10:50 Phase 5 gate PASS (round 3, DECISIONS #56) → v0.5.0 (Phase 4) + v0.6.0 (Phase 5) tagged on the integration line and merged to develop. Follow-ups T5.9, T4.14; owner items T6.1–T6.3. RUNBOOK has the guarded v0.4.0 → v0.6.0 timer roll-forward.
 - 2026-10-25 ~10:35 T5.8 + T4.13 merged. 8e941a8: 2635 passed, e2e 90, ruff clean. Round-3 evidence on a DB copy (owner DB settlements = 0; 0 due; future as_of → exit 2). Phase 5 round-3 re-check running → then release v0.5.0 + v0.6.0, merge to develop, push.
 - 2026-10-25 Phase 4 gate PASS (round 2, DECISIONS #55). Waiting on T5.8 → Phase 5 scoped re-check → release v0.5.0 + v0.6.0 → develop.
 - 2026-10-25 10:05 Phase 5 round 2: PASS WITH FIXES (DECISIONS #54) → T5.8 (crypto entry bar, non-US forward entry close). The timer roll-forward to a settle-capable tag needs owner sign-off. Phase 4 round 2 evidence on a DB copy committed (19 pages 200, 0 CSP, jobs disabled → 503, security checks pass); Phase 4 scoped re-gate running.

@@ -47,6 +47,13 @@ No deploy target. The "deploy" is the systemd user timer on this PC. **It runs f
     /usr/bin/uv run --no-sync --project $R tradingagents daily --dry-run --force --trigger timer   # must exit 0
   ```
 - **roll back**: `(cd ~/.tradingagents/release/<previous tag> && scripts/install-timer.sh)`. Keep the previous clone until the new one has run green once. A migration takes a DB backup first (`decisions.db.v<N>.bak`); restore it only if the old release can't read the new schema.
+- **Pending owner sign-off (T6.1): v0.4.0 → v0.6.0.** v0.6.0 adds `settle`. Daily runs settle first, and settlement rows are **append-only**, so take a real backup immediately before the switch. Use the sqlite backup API, not `cp`, because of WAL.
+  ```
+  sqlite3 ~/.tradingagents/fork/decisions.db "SELECT COUNT(*) FROM settlements"      # expect 0
+  sqlite3 ~/.tradingagents/fork/decisions.db ".backup '$HOME/.tradingagents/fork/decisions.db.pre-v0.6.0.bak'"
+  # then the roll-forward block above with vX.Y.Z = v0.6.0
+  ```
+  Rollback: `(cd ~/.tradingagents/release/v0.4.0 && scripts/install-timer.sh)`, then restore the `.pre-v0.6.0.bak` copy over `decisions.db` with the timer stopped. Restore only if bad settlements were written. Nothing is due before 2026-10-27 00:00Z, so Monday's run settles nothing on either release.
 - logs: `journalctl --user -u tradingagents-daily.service -n 200`, plus per-ticker logs in `~/.tradingagents/fork/logs/daily-<date>/`.
 - uninstall: `scripts/install-timer.sh --uninstall` (from any clone).
 - linger: off by default, so the timer fires only while you are logged in. `loginctl enable-linger $USER` makes it fire when logged out (owner choice).
