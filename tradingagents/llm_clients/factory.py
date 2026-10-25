@@ -1,6 +1,8 @@
 
 from typing import Any
 
+from tradingagents.fork.providers.registry import create_registered_client
+
 from .base_client import BaseLLMClient
 
 
@@ -57,7 +59,7 @@ def create_llm_client(
     if is_openai_compatible(provider_lower):
         return OpenAIClient(model, base_url, provider=provider_lower, **kwargs)
 
-    raise ValueError(f"Unsupported LLM provider: {provider}")
+    return create_registered_client(provider_lower, model, base_url, **kwargs)  # fork seam; ValueError if unknown
 
 
 def _coerce_max_retries(value):

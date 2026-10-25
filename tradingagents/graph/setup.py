@@ -22,6 +22,7 @@ from tradingagents.agents import (
 )
 from tradingagents.agents.analysts.turn import WRAP_UP
 from tradingagents.agents.state import AgentState
+from tradingagents.fork.roles import llm_for
 
 from .analyst_execution import build_analyst_execution_plan
 from .conditional_logic import ConditionalLogic
@@ -99,8 +100,13 @@ class GraphSetup:
         deep_thinking_llm: Any,
         conditional_logic: ConditionalLogic,
         max_tool_rounds: int,
+        config: dict | None = None,
+        llm_extra: dict | None = None,
     ):
         """Initialize with required components."""
+        self.config = config or {}
+        self.llm_extra = llm_extra or {}
+        self.role_llm_cache: dict = {}
         self.quick_thinking_llm = quick_thinking_llm
         self.deep_thinking_llm = deep_thinking_llm
         self.conditional_logic = conditional_logic
@@ -122,22 +128,27 @@ class GraphSetup:
         """
         plan = build_analyst_execution_plan(selected_analysts)
 
+        def llm(role, default):   # fork seam: the role's LLM, else upstream's tier LLM
+            return llm_for(role, default_llm=default, config=self.config,
+                           cache=self.role_llm_cache, extra=self.llm_extra)
+
+        quick, deep = self.quick_thinking_llm, self.deep_thinking_llm
         analyst_factories = {
-            "market": lambda: create_market_analyst(self.quick_thinking_llm),
-            "social": lambda: create_sentiment_analyst(self.quick_thinking_llm),
-            "news": lambda: create_news_analyst(self.quick_thinking_llm),
-            "fundamentals": lambda: create_fundamentals_analyst(self.quick_thinking_llm),
+            "market": lambda: create_market_analyst(llm("market_analyst", quick)),
+            "social": lambda: create_sentiment_analyst(llm("sentiment_analyst", quick)),
+            "news": lambda: create_news_analyst(llm("news_analyst", quick)),
+            "fundamentals": lambda: create_fundamentals_analyst(llm("fundamentals_analyst", quick)),
         }
 
-        bull_researcher_node = create_bull_researcher(self.quick_thinking_llm)
-        bear_researcher_node = create_bear_researcher(self.quick_thinking_llm)
-        research_manager_node = create_research_manager(self.deep_thinking_llm)
-        trader_node = create_trader(self.quick_thinking_llm)
+        bull_researcher_node = create_bull_researcher(llm("bull_researcher", quick))
+        bear_researcher_node = create_bear_researcher(llm("bear_researcher", quick))
+        research_manager_node = create_research_manager(llm("research_manager", deep))
+        trader_node = create_trader(llm("trader", quick))
 
-        aggressive_analyst = create_aggressive_debator(self.quick_thinking_llm)
-        neutral_analyst = create_neutral_debator(self.quick_thinking_llm)
-        conservative_analyst = create_conservative_debator(self.quick_thinking_llm)
-        portfolio_manager_node = create_portfolio_manager(self.deep_thinking_llm)
+        aggressive_analyst = create_aggressive_debator(llm("aggressive_debator", quick))
+        neutral_analyst = create_neutral_debator(llm("neutral_debator", quick))
+        conservative_analyst = create_conservative_debator(llm("conservative_debator", quick))
+        portfolio_manager_node = create_portfolio_manager(llm("portfolio_manager", deep))
 
         workflow = StateGraph(AgentState)
 
