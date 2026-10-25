@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 79% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 91% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -232,12 +232,12 @@ Design rules for every T4.x: a dense dark terminal look, using the builder's fro
   - Accept: report HTML is served with CSP `script-src 'none'`.
 - [x] T4.4 Scans + health pages · slice D · owns: tradingagents/fork/dashboard/routes/scans.py, tradingagents/fork/dashboard/routes/health.py, tradingagents/fork/dashboard/templates/scans.html, tradingagents/fork/dashboard/templates/health.html, tests/fork/test_dash_scans.py, tests/e2e/web/test_scans_health.py · deps: T4.1 · ETA 1h · attempts 0
   - Accept: the scans list + detail show sources and the degraded flag. `/api/health` returns JSON. The banner warns when Grok expires within 48h (seeded) and when the last daily run is older than one trading day.
-- [ ] T4.5 Job queue + trigger runs from the browser · slice E · owns: tradingagents/fork/jobs.py, tradingagents/fork/dashboard/routes/jobs.py, tradingagents/fork/dashboard/templates/jobs.html, tests/fork/test_jobs.py, tests/e2e/web/test_jobs.py · deps: T4.1, T3.5 · ETA 2h · attempts 0
+- [x] T4.5 Job queue + trigger runs from the browser · slice E · owns: tradingagents/fork/jobs.py, tradingagents/fork/dashboard/routes/jobs.py, tradingagents/fork/dashboard/templates/jobs.html, tests/fork/test_jobs.py, tests/e2e/web/test_jobs.py · deps: T4.1, T3.5 · ETA 2h · attempts 0
   - Accept: `POST /jobs` validates its input: ticker `^[A-Z0-9.^=-]{1,15}$`, ISO date ≤ today, kind ∈ analysis|scan|daily. A foreign Origin/Host → 403.
   - Accept: a single worker runs each job as a CLI subprocess under the shared run lock. Jobs stay queued while the timer holds the lock. Progress shows via HTMX polling of the log tail.
   - Accept: cancelling a queued job → cancelled. Cancelling a running job → SIGTERM + cancelled. On restart, orphaned `running` jobs are marked failed.
   - Accept: a web E2E triggers an offline analysis (fake CLIs + fixtures) and sees it complete.
-- [ ] T4.6 Ticker deep-dive: price chart with decision markers + sentiment panels · slice F · owns: tradingagents/fork/dashboard/routes/ticker_detail.py, tradingagents/fork/dashboard/templates/ticker_detail.html, tradingagents/fork/dashboard/static/vendor/lightweight-charts*, tradingagents/fork/dashboard/static/ticker.js, tradingagents/fork/dashboard/prices.py, tests/fork/test_dash_ticker_detail.py, tests/e2e/web/test_ticker_detail.py · deps: T4.2 · ETA 1h30 · attempts 0
+- [~] T4.6 Ticker deep-dive: price chart with decision markers + sentiment panels · slice F · owns: tradingagents/fork/dashboard/routes/ticker_detail.py, tradingagents/fork/dashboard/templates/ticker_detail.html, tradingagents/fork/dashboard/static/vendor/lightweight-charts*, tradingagents/fork/dashboard/static/ticker.js, tradingagents/fork/dashboard/prices.py, tests/fork/test_dash_ticker_detail.py, tests/e2e/web/test_ticker_detail.py · deps: T4.2 · ETA 1h30 · attempts 0
   - Accept: `/tickers/{symbol}/detail` shows these panels:
     - a candlestick chart from cached OHLCV (upstream data cache or yfinance through a server-side fetch, cached on disk, never from the browser), with markers at each decision date coloured by rating;
     - the X sentiment panel: score gauge, volume trend, themes, notable posts as escaped text + links with `rel="noopener noreferrer"`;
@@ -247,21 +247,25 @@ Design rules for every T4.x: a dense dark terminal look, using the builder's fro
   - Accept: the chart library is vendored (TradingView lightweight-charts, Apache-2.0, licence file kept). The page works with JS off for everything except the chart, which falls back to a table. Price-fetch failure → panel error state, not a 500.
 - [x] T4.7 Usage, quota & providers page · slice G · owns: tradingagents/fork/dashboard/routes/usage.py, tradingagents/fork/dashboard/templates/usage.html, tests/fork/test_dash_usage.py, tests/e2e/web/test_usage.py · deps: T4.1, T3.2 · ETA 1h · attempts 0
   - Accept: `/usage` shows per day and per provider (chatgpt, claude_code, grok_build, grok X fetch/buzz): calls, tokens in/out, wall time, fallbacks, failures by category. It has a 14-day sparkline per provider and the role → provider/model map in effect (from the fork config). Data comes from role_calls + x_payloads + scans in the decision DB. Empty state when no data.
+- [ ] T4.8 Home + cross-page polish · slice H · owns: tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/app.css, tests/e2e/web/conftest.py, tests/fork/test_dash_app.py, tests/e2e/web/test_home.py · deps: T4.4, T4.6 · ETA 1h · attempts 0
+  - Accept: the home banner uses `routes.health.health_banner`, so `_health_view` and the T4.4 panel logic aren't duplicated. Watchlist cards show real sparklines from T4.6's price helper (last 30 sessions, server-side SVG), and cards link to `/tickers/{s}/detail`. Home shows today's digest link when one exists.
+  - Accept: e2e screenshots are written only when `UPDATE_SCREENSHOTS=1`; otherwise they go to tmp. A normal e2e run must leave the git tree clean (currently every run rewrites docs/screenshots/phase-4/*.png).
+  - Accept: a nav entry or link exists for every page (Reports, Jobs, Accuracy placeholder until T5.2). A visual pass at 1280 and 1920 shows no overflow or contrast issue, using the frontend-design skill.
 
-## Phase 5 — Forward scoring, A/B & upstream sync · branch phase/5-scoring · ETA 5h · status: todo
+## Phase 5 — Forward scoring, A/B & upstream sync · branch phase/5-scoring · ETA 5h · status: active (stacked on phase/4-dashboard)
 Milestone: decisions are scored honestly forward, providers are compared on the final call, and upstream releases can be pulled in safely.
 Gate: full + e2e green · tester screenshots of the accuracy page · advisor sign-off → tag v0.6.0
-- [ ] T5.1 Settlement engine + `tradingagents settle` · slice A · owns: tradingagents/fork/scoring.py, tradingagents/fork/cli.py, tradingagents/fork/daily.py, tests/fork/test_scoring.py · deps: T3.5 · ETA 1h30 · attempts 0
+- [x] T5.1 Settlement engine + `tradingagents settle` · slice A · owns: tradingagents/fork/scoring.py, tradingagents/fork/cli.py, tradingagents/fork/daily.py, tests/fork/test_scoring.py · deps: T3.5 · ETA 1h30 · attempts 0
   - Accept: settles decisions older than h ∈ {1,5,20} trading days (exchange calendar; calendar days for crypto). Each settlement records ret, bench_ret (SPY / regional index / BTC-USD), excess and hit:
     - Buy/Overweight → hit if excess > 0;
     - Sell/Underweight → hit if excess < 0;
     - Hold → hit if |excess| < 1%.
   - Accept: settlement is idempotent and uses only prices dated ≤ the settle date (fixture tests). Daily runs `settle` first.
-- [ ] T5.2 Accuracy page · slice B · owns: tradingagents/fork/dashboard/routes/accuracy.py, tradingagents/fork/dashboard/templates/accuracy.html, tests/fork/test_dash_accuracy.py, tests/e2e/web/test_accuracy.py · deps: T5.1, T4.1 · ETA 1h · attempts 0
+- [x] T5.2 Accuracy page · slice B · owns: tradingagents/fork/dashboard/routes/accuracy.py, tradingagents/fork/dashboard/templates/accuracy.html, tests/fork/test_dash_accuracy.py, tests/e2e/web/test_accuracy.py · deps: T5.1, T4.1 · ETA 1h · attempts 0
   - Accept: shows hit-rate + mean excess by PM provider, asset class and horizon, with n. Groups with n<20 are labelled "not significant". Any historical backtest is labelled "contaminated: model knows the future".
-- [ ] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
+- [x] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
   - Accept: config `shadow.portfolio_manager = "chatgpt:deep"` (off by default) re-runs only the PM step on the alternate provider with identical inputs. It records a decision with `shadow=1` that is never shown as the main call; the accuracy page compares them.
-- [ ] T5.4 Upstream sync script · slice D · owns: scripts/sync-upstream.sh, tests/fork/test_sync_upstream.py · deps: — · ETA 45m · attempts 0
+- [x] T5.4 Upstream sync script · slice D · owns: scripts/sync-upstream.sh, tests/fork/test_sync_upstream.py · deps: — · ETA 45m · attempts 0
   - Accept: the script:
     - fetches upstream with `--no-tags`;
     - creates `sync/upstream-<date>` from develop;
