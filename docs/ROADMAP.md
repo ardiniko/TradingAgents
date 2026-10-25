@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 15% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
+Overall: 18% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -36,7 +36,7 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
   - Accept: `run_cli` aborts (no further calls) if stderr contains "names no tool". A unit test covers it.
   - Accept: `--live` refuses to write when `docs/probes/<date>.md` already exists (exit 2, message), unless `--suffix` is given. A unit test covers it.
   - Accept: no raw stderr reaches any written file. Errors are recorded as return code + category `auth|rate_limit|timeout|other`. A unit test feeds stderr with an email/token-like string and asserts it is absent from the output.
-- [~] T0.6 Gate fix: close sandbox bypasses + measured grok fake shape · slice B · owns: tests/fork/sandbox.py, tests/fork/test_sandbox.py, tests/fork/fakes/** · deps: T0.1 · ETA 45m · attempts 0
+- [x] T0.6 Gate fix: close sandbox bypasses + measured grok fake shape · slice B · owns: tests/fork/sandbox.py, tests/fork/test_sandbox.py, tests/fork/fakes/** · deps: T0.1 · ETA 45m · attempts 0
   - Accept: `check_command` inspects every argv element and every shell token (`sh -c`, `bash -lc`, `env claude`, `cd x && ~/.local/bin/claude`, `shell=True` strings) whose basename is in `CLI_NAMES`. It resolves bare names with `shutil.which(name, path=<env PATH passed to Popen, else os.environ>)`. One test per bypass.
   - Accept: `os.execv*`/`os.execl*`, `os.spawn*`, `os.posix_spawn`/`os.posix_spawnp` and `pty.spawn` are guarded the same way, with tests.
   - Accept: `install()` also points `CLAUDE_CONFIG_DIR` (and `GROK_HOME`/the grok home env var, if the Grok docs in ~/.grok/docs name one) at a per-test tmp dir, so even a bypass hits a binary with no login.

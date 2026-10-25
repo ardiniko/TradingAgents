@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T0.6 Gate fix: close sandbox bypasses + measured grok fake shape (v0.0.6)
 - T0.5 Gate fix: probe script safe to rerun (v0.0.5)
 - T0.3 Subscription probe script + recorded numbers (v0.0.4)
 - T0.1 PATH sandbox + fake subscription CLIs (v0.0.3)
