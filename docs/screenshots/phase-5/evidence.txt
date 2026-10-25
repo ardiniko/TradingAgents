@@ -1,0 +1,13 @@
+Phase 5 verification (tester), 2026-10-25, worktree integ-p5 (phase/5-scoring). No subscription calls; real DB read-only.
+1. uv run tradingagents settle --dry-run -> exit 0: "would settle 2 / skipped: not_due 9 / 1d: 2 settle, hit-rate 50% (1/2)"
+   (expected 0, but the 2 crypto decisions (BTC-USD, ETH-USD) trade 7 days so 1d horizon 2026-10-24 is due; other 9 not_due)
+   settle --dry-run --as-of 2026-11-30 -> exit 0: "would settle 4 / skipped: no_price 29 / 1d: 2, 5d: 2 (each 50% 1/2)". 20d: no_price. Real DB settlements count stayed 0.
+2. Copy of DB; TRADINGAGENTS_FORK_DB=<copy> settle --as-of 2026-11-30: "settled 4 / no_price 29 / 1d 2 hit 50% (1/2) / 5d 2 hit 50% (1/2)".
+   Second run: "settled 0" (idempotent). Note: BTC rows have bench_ticker BTC-USD so excess=0.0, hit=0 (self-benchmark).
+3. dashboard --port 8798 on copy. Chrome headless, /accuracy, ?horizon=1, ?horizon=20 at 1280 and 1920: HTTP 200, 0 console/page errors, 0 external requests,
+   scrollWidth == clientWidth (no h-scroll). CSP header present (default-src 'self'). 5d/1d: stats (2 settled "not significant, under 20", hit 50.0%, mean excess), 1 SVG curve,
+   4x "not significant" labels, forward-only note. 20d: empty state "No settled decisions at this horizon yet", note present. Server stopped (port closed).
+   Screenshots: /tmp/accuracy-{1280,1920}-{default,1,20}.png
+4. pytest tests/fork/test_shadow.py: 12 passed (incl. test_off_by_default), env var unset.
+5. sync-upstream.sh --dry-run exit 0 (prints 6-step plan, "never pushes, never touches main"); bash -n exit 0; grep -c "git push" = 0.
+6. pytest -q: 2497 passed, 1 skipped (langchain_aws missing), 83 deselected. pytest -m e2e: 77 passed. git status --short before evidence file: clean.
