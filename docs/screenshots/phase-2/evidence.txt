@@ -1,0 +1,40 @@
+Phase 2 verification evidence (2026-10-25). No secrets, no post text.
+Worktree branch: worktree-agent-afca5f8c2d93093ea (from phase/2-sentiment @ 035e36a). .env present (not read), TRADINGAGENTS_FORK set.
+
+1. CLI
+ uv run tradingagents --help        rc=0  lists "doctor" and "scan"
+ uv run tradingagents doctor        rc=0  chatgpt OK, claude OK, grok OK, overall: OK
+
+2. LIVE scan  (uv run tradingagents scan --top 10)  rc=0
+ Wrote ~/.tradingagents/fork/scans/2026-10-25T0700.json and .md
+ Sources: apewisdom ok, stocktwits not_used (cloudflare_blocked), grok_x ok  (Reddit RSS not listed as separate source)
+ Rows: 10 (BTC-USD, ALGM, ETH-USD, SOL-USD, UPRO, PANW, RTX, XOM, VC, ZEC); 3 X-only crypto rows, 1 BTC both sources
+ Longest narrative cell: 102 chars (<=140). stdout 20 lines / 1.6KB, no raw post dump.
+
+3. LIVE analysis (env: TRADINGAGENTS_OUTPUT_LANGUAGE=English, MAX_DEBATE_ROUNDS=1, MAX_RISK_ROUNDS=1)
+ Note: first attempt rc=1 "No terminal to answer the setup questions. Set: TRADINGAGENTS_OUTPUT_LANGUAGE" (no LLM calls made).
+ Needs this env var in .env for fully non-interactive use.
+ a) --ticker NVDA --date 2026-10-23 --save --no-show --analysts market,sentiment,news,fundamentals  rc=0
+    report: ~/.tradingagents/logs/reports/NVDA_20261025_070659
+    sentiment.md: "Live X and other retail feeds. Withheld ... run is dated in the past"; last line
+    "Live social data (X, StockTwits, Reddit, ApeWisdom) was withheld: the run is dated in the past."  PASS
+    No degraded flag. fork_usage.json: sentiment_analyst -> grok_build grok-4.7 calls=1 failures=0, no fallback;
+    totals 16 calls, 0 failures. No separate X-fetch usage entry (correct, fetch withheld).
+ b) --date 2026-10-25 (Sunday, upstream accepted it)  rc=0
+    report: ~/.tradingagents/logs/reports/NVDA_20261025_071556
+    sentiment footer: "Social data (fork): X (Grok, ...): score +0.42, volume unknown, themes: ...(5 themes) | Retail (...): StockTwits 30 msgs,
+    71% bullish of 7 tagged; Reddit r/wallstreetbets 3, r/stocks 2, r/investing 0; ApeWisdom rank 3, 21 mentions."  PASS
+    No degraded flag. Log line: "Sentiment Analyst: structured-output invocation failed (timeout (rc=None)); retrying once as free text"
+    (sentiment wall 333s vs 105s historical).
+    fork_usage.json: sentiment_analyst -> grok_build grok-4.7 calls=1 failures=0; totals 17 calls, 0 failures.
+    FINDING: no distinct X-fetch usage line; sentiment_analyst shows only 1 grok_build call even though the X fetch AND a
+    structured-output timeout + free-text retry happened. Usage accounting looks under-counted or the X fetch is not recorded.
+
+4. Lock
+ Two quick --no-x scans back to back: first finished too fast, both rc=0 (no overlap; not valid evidence).
+ Then a python process held run_lock() (tradingagents.fork.lock) and `scan --no-x --top 3` was run:
+   stderr: "already running: another tradingagents job is running (~/.tradingagents/fork/run.lock)"  rc=3  PASS
+
+5. Offline
+ uv run pytest -q -p no:cacheprovider       1849 passed, 1 skipped (langchain_aws missing), 22 deselected
+ uv run pytest -m e2e -q -p no:cacheprovider   16 passed, 1856 deselected
