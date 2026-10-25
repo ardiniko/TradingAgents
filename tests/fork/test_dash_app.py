@@ -93,7 +93,7 @@ def test_home_empty_db_shows_every_empty_state(client):
     r = client.get("/")
     assert r.status_code == 200
     body = r.text
-    assert "No health snapshot yet" in body
+    assert "No health snapshot recorded yet" in body
     assert "No symbols on the watchlist" in body
     assert "No scans yet" in body
     assert "No runs recorded" in body
@@ -118,7 +118,7 @@ def test_home_seeded(seeded, client):
     assert "v2.1.310" in body
     assert 'id="grok-expiry"' in body and "fact-alert" in body   # 20h left: inside the 48h window
     assert "5h ago" in body   # last daily run
-    assert "stale-note" not in body   # snapshot is 5 minutes old
+    assert "old." not in body   # snapshot is 5 minutes old: no stale banner
     # scan top 5 only, degraded notice
     assert "GME" in body and "HOOD" in body and "AMC" not in body
     assert "Degraded scan: quota" in body
@@ -142,7 +142,7 @@ def test_stale_snapshot_note(paths, client):
                     collector=lambda live=False: doctor_report((NOW + timedelta(days=9)).isoformat()))
     conn.close()
     body = client.get("/").text
-    assert 'id="stale-note"' in body and "7h old" in body
+    assert 'id="health-banner"' in body and "7h old" in body
 
 
 def test_unknown_page_is_a_styled_404_with_headers(client):
@@ -284,3 +284,181 @@ def test_python_dash_m_refuses_non_loopback():
     proc = subprocess.run([sys.executable, "-m", "tradingagents.fork.dashboard", "--host", "0.0.0.0"],
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 2 and "Refusing to bind" in proc.stderr
+
+
+# --- T4.8: connection threading, banner, sparklines, digests, worker boot, contrast -----------------
+
+def test_conn_dependency_survives_cross_thread_use(seeded, client_for):
+    """Regression: the connection is created, used and closed on different threadpool threads."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    routes = ["/", "/runs", "/reports", "/scans", "/usage", "/jobs", "/health", "/tickers/NVDA"]
+    app_client = client_for(raise_exc=False)
+    with app_client:   # one shared app; each worker thread sends its own requests
+        def hit(i: int) -> int:
+            return app_client.get(routes[i % len(routes)]).status_code
+
+        with ThreadPoolExecutor(max_workers=24) as pool:
+            codes = list(pool.map(hit, range(320)))
+    assert len(codes) == 320
+    assert [c for c in codes if c >= 500] == []
+
+
+def test_get_conn_connection_is_usable_from_another_thread(paths):
+    import threading
+
+    from tradingagents.fork.dashboard.app import get_conn
+
+    db, home = paths
+    app = create_app(db_path=db, fork_home=home, results_dir=home / "logs", now=lambda: NOW)
+    gen = get_conn(type("R", (), {"app": app})())
+    conn = next(gen)
+    box = []
+    t = threading.Thread(target=lambda: box.append(conn.execute("select 1").fetchone()[0]))
+    t.start()
+    t.join()
+    assert box == [1]
+    with pytest.raises(StopIteration):
+        next(gen)
+
+
+def test_home_banner_is_the_health_page_banner(seeded, client, monkeypatch):
+    from tradingagents.fork.dashboard.routes import health as health_routes
+
+    seen = []
+    monkeypatch.setattr(health_routes, "health_banner",
+                        lambda snap, now: seen.append((snap, now)) or [("neg", "Probe banner text")])
+    body = client.get("/").text
+    assert 'id="health-banner"' in body and "Probe banner text" in body
+    assert seen and seen[0][0].subscriptions and seen[0][1] == NOW
+
+
+def test_home_sparklines_come_from_the_price_cache(seeded, client, monkeypatch):
+    from tradingagents.fork.dashboard import prices
+
+    calls = []
+
+    def fake(symbol, n=30, **kw):
+        calls.append((symbol, n, kw))
+        return [100.0, 101.0, 103.02] if symbol == "NVDA" else []
+
+    monkeypatch.setattr(prices, "sparkline_points", fake)
+    body = client.get("/").text
+    _, home = seeded
+    assert {c[0] for c in calls} == {"NVDA", "AAPL", "BTC-USD", "MSFT"}
+    assert all(c[1] == 30 and c[2]["allow_fetch"] is False and c[2]["now"] == NOW
+               and c[2]["cache_dir"] == prices.default_cache_dir(home) for c in calls)
+    nvda = body.split('data-symbol="NVDA"')[1].split("</li>")[0]
+    assert "<polyline" in nvda and "103.02" in nvda and "+2.00%" in nvda
+    assert 'href="/tickers/NVDA/detail"' in nvda and 'href="/tickers/NVDA"' in nvda
+    aapl = body.split('data-symbol="AAPL"')[1].split("</li>")[0]
+    assert "<polyline" not in aapl and "no prices" in aapl
+
+
+def test_home_no_price_cache_state_and_real_cache(seeded, client):
+    from tradingagents.fork.dashboard import prices
+
+    _, home = seeded
+    assert "No price cache yet" in client.get("/").text
+    start = NOW.date() - timedelta(days=40)
+    bars = [{"time": (start + timedelta(days=i)).isoformat(), "open": 10 + i, "high": 12 + i, "low": 9 + i,
+             "close": 10.5 + i} for i in range(40)]
+    prices.write_cache(prices.default_cache_dir(home), "NVDA", bars, start, NOW.date(), fetched_at=NOW)
+    body = client.get("/").text
+    assert "No price cache yet" not in body
+    assert "<polyline" in body.split('data-symbol="NVDA"')[1].split("</li>")[0]
+
+
+def _write_digest(home, day="2026-10-26"):
+    d = home / "digests"
+    d.mkdir(exist_ok=True)
+    (d / f"{day}.md").write_text("# Digest\n")
+    (d / f"{day}.html").write_text("<html><body>Digest</body></html>")
+    return d
+
+
+def test_digest_link_and_safe_route(seeded, client):
+    db, home = seeded
+    assert "none yet" in client.get("/").text
+    d = _write_digest(home)
+    conn = store.connect(db)
+    store.add_digest(conn, day="2026-10-26", md_path=str(d / "2026-10-26.md"), html_path=str(d / "2026-10-26.html"))
+    conn.close()
+    assert 'href="/digests/2026-10-26.html"' in client.get("/").text
+    r = client.get("/digests/2026-10-26.md")
+    assert r.status_code == 200 and r.text.startswith("# Digest") and r.headers["content-type"].startswith("text/plain")
+    h = client.get("/digests/2026-10-26.html")
+    assert h.status_code == 200 and "script-src" not in h.headers["content-security-policy"]
+    assert "sandbox" in h.headers["content-security-policy"]
+
+
+def test_digest_route_blocks_traversal_and_foreign_files(seeded, client):
+    _, home = seeded
+    _write_digest(home)
+    (home / "secret.md").write_text("secret")
+    (home / "digests" / "notes.md").write_text("not a digest name")
+    for bad in ("..%2Fsecret.md", "%2e%2e%2fsecret.md", "..%5Csecret.md", "notes.md", "2026-10-26.txt",
+                "2026-10-27.md", "%2Fetc%2Fpasswd", "2026-10-26.md%00.png"):
+        assert client.get(f"/digests/{bad}").status_code == 404, bad
+    assert client.get("/digests/../secret.md").status_code == 404
+
+
+def test_digest_symlink_escape_is_refused(seeded, client):
+    _, home = seeded
+    d = _write_digest(home)
+    (home / "outside.md").write_text("outside")
+    (d / "2026-10-30.md").symlink_to(home / "outside.md")
+    assert client.get("/digests/2026-10-30.md").status_code == 404
+
+
+def test_worker_starts_at_boot_when_autostart_is_on(paths, monkeypatch):
+    from tradingagents.fork.dashboard.routes import jobs as job_routes
+
+    db, home = paths
+    started = []
+
+    class FakeWorker:
+        def __init__(self, *a, **k): ...
+        def start(self): started.append(1)
+        def stop(self, *a, **k): started.append("stop")
+
+    monkeypatch.setattr(job_routes.jobs_mod, "Worker", FakeWorker)
+    monkeypatch.setattr(job_routes, "AUTOSTART", True)
+    app = create_app(db_path=db, fork_home=home, results_dir=home / "logs", now=lambda: NOW)
+    with TestClient(app):
+        assert started == [1]   # before any request to /jobs
+    assert started == [1, "stop"]
+    monkeypatch.setattr(job_routes, "AUTOSTART", False)
+    started.clear()
+    with TestClient(create_app(db_path=db, fork_home=home, results_dir=home / "logs", now=lambda: NOW)):
+        assert started == []
+
+
+def test_nav_lists_every_page(client):
+    body = client.get("/").text
+    for label, href in [("Overview", "/"), ("Runs", "/runs"), ("Reports", "/reports"), ("Scans", "/scans"),
+                        ("Usage", "/usage"), ("Jobs", "/jobs"), ("Health", "/health"), ("Accuracy", "/accuracy")]:
+        assert f'<a href="{href}"' in body and f">{label}</a>" in body
+
+
+def _luminance(hex_colour: str) -> float:
+    ch = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in ch]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _contrast(a: str, b: str) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_palette_text_meets_wcag_aa(client):
+    css = client.get("/static/app.css").text
+    tokens = dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})", css))
+    surfaces = ["ink", "panel", "panel-2"]
+    for fg in ("text", "text-dim", "text-faint", "ice", "pos", "warn", "neg", "info", "mute"):
+        for bg in surfaces:
+            assert _contrast(tokens[fg], tokens[bg]) >= 4.5, (fg, bg, _contrast(tokens[fg], tokens[bg]))
+    for tone in ("pos", "warn", "neg", "info", "mute"):   # badge text on its own tinted background
+        assert _contrast(tokens[tone], tokens[f"{tone}-bg"]) >= 4.5, tone
+    assert ":focus-visible" in css

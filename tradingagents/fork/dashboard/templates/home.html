@@ -23,13 +23,18 @@
       <dt>Run lock</dt>
       <dd class="num">{{ health.lock }}</dd>
     </div>
+    <div class="fact" id="digest-fact">
+      <dt>Digest</dt>
+      <dd class="num">{% if digest %}<a href="{{ digest.href }}">{{ digest.day }}</a>{% else %}none yet{% endif %}</dd>
+    </div>
   </dl>
-  {% if health.stale %}
-  <p class="strip-note tone-warn" id="stale-note">{{ health.stale }}</p>
+  {% if banner %}
+  <ul class="banner" id="health-banner" aria-label="Health alerts">
+    {% for item in banner %}
+    <li class="banner-item tone-{{ item.tone }}">{{ item.text }}</li>
+    {% endfor %}
+  </ul>
   {% endif %}
-  {% for note in health.notes %}
-  <p class="strip-note tone-warn">{{ note | capitalize }}</p>
-  {% endfor %}
 </section>
 
 <div class="grid">
@@ -37,19 +42,32 @@
   <div class="grid-main">
     {% call c.card("Watchlist", meta=(watchlist.cards | length ~ " symbols"), id="watchlist") %}
       {% if watchlist.cards %}
+      {% if not watchlist.cached %}
+      <p class="cache-note" id="no-price-cache">No price cache yet. Sparklines fill in after the first chart view or daily run.</p>
+      {% endif %}
       <ul class="tiles">
         {% for w in watchlist.cards %}
         <li class="tile tone-{{ w.tone }}" data-symbol="{{ w.symbol }}">
           <div class="tile-top">
-            <a class="tile-symbol num" href="/tickers/{{ w.symbol | urlencode }}">{{ w.symbol }}</a>
+            <a class="tile-symbol num" href="/tickers/{{ w.symbol | urlencode }}" title="{{ w.symbol }} decision history">{{ w.symbol }}</a>
             {{ c.rating(w.rating) }}
           </div>
           <p class="tile-thesis"{% if w.thesis %} title="{{ w.thesis }}"{% endif %}>
             {% if w.thesis %}{{ w.thesis }}{% elif w.rating %}No thesis recorded.{% else %}No decision yet. Run an analysis to fill this card.{% endif %}
           </p>
+          <a class="tile-chart" href="/tickers/{{ w.symbol | urlencode }}/detail" aria-label="{{ w.symbol }} price chart and detail">
+            {{ c.sparkline(w.spark, slot=w.symbol, label=w.symbol ~ " 30-session close") }}
+            <span class="tile-quote num">
+              {% if w.last is not none %}
+              <span class="tile-close">{{ "{:,.2f}".format(w.last) }}</span>
+              {% if w.delta is not none %}<span class="tile-delta tone-{{ w.delta_tone }}">{{ "{:+.2f}".format(w.delta) }}%</span>{% endif %}
+              {% else %}
+              <span class="dim">no prices</span>
+              {% endif %}
+            </span>
+          </a>
           <div class="tile-foot">
             <span class="tile-date num">{{ w.trade_date or "no trade date" }}</span>
-            {{ c.sparkline(w.spark, slot=w.symbol, label=w.symbol ~ " price trend") }}
             {% if w.degraded %}{{ c.badge("degraded", "warn", w.degraded | join(", ")) }}{% endif %}
           </div>
         </li>
