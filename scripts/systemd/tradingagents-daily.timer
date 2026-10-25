@@ -1,0 +1,11 @@
+[Unit]
+Description=TradingAgents daily run timer (Mon-Fri 08:00 America/New_York)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York
+Persistent=true
+RandomizedDelaySec=0
+Unit=tradingagents-daily.service
+
+[Install]
+WantedBy=timers.target
