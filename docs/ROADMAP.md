@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 44% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 40% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -99,12 +99,28 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
 - [x] T1.7 Live smoke: one real analysis on the three subscriptions · slice F · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.3, T1.4, T1.5, T1.6, T1.8, T1.9 · ETA 30m · attempts 0
   - Accept: `uv run pytest -m integration tests/integration/test_live_smoke.py` runs one US ticker for the last trading day with the default role map. It records wall time, calls per provider and Claude tokens to `docs/probes/<date>-smoke.md`.
   - Accept: the doctor `--live` check runs first. If a login is missing, the test is skipped and the item is marked `[?]` for the owner.
+- [~] T1.10 Gate fix: ChatGPT errors trigger fallback · slice A · owns: tradingagents/fork/fallback.py, tests/fork/test_fallback_chatgpt.py · deps: T1.6 · ETA 45m · attempts 0
+  - Accept: `_Chain.invoke` converts the ChatGPT client's errors to typed fork errors before the `FALLBACK_ON` check, using lazy isinstance on `openai.RateLimitError` (→ `ProviderRateLimited`), `openai.AuthenticationError`/`PermissionDeniedError` and `chatgpt_auth.ChatGPTAuthError` (→ `ProviderAuthError`). Only the category is logged, and the typed error is raised `from None` with `__context__` cleared, so raw text never travels.
+  - Accept: an offline test where a fake ChatGPT 429 on a ChatGPT-primary role (e.g. research_manager → fallback claude_code opus) ends with `fallback_from: chatgpt` in fork_usage.json. Other openai errors (400, validation) still propagate unchanged.
+- [~] T1.11 Gate fix: doctor tells subscription from API-billed login · slice B · owns: tradingagents/fork/doctor.py, tests/fork/test_doctor_subscription.py, tests/fork/fakes/fixtures/claude_auth_*.json · deps: T1.8 · ETA 45m · attempts 0
+  - Accept: `probe_claude` reads `claude auth status` JSON and accepts only `apiProvider == "firstParty"` with an `authMethod` in the set observed on the owner's subscription login. Capture that set from one real run, redacted to keys plus the authMethod/apiProvider values (no email/org) and stored as a fixture. Anything else → `logged_in=false, error_category="not_subscription"`. `subscriptionType` is not used, because it is known to be unreliable.
+  - Accept: the Grok live check goes through `_registry_live("grok_build", GROK_MODEL)` (the app's real argv: `--prompt-file`, `--output-format json`, `--tools ""`, empty temp cwd, scrubbed env, fail-closed on "names no tool"), not a bare `-p` from the caller's cwd.
+  - Accept: doctor reports the CLI versions and warns `untested_cli_version` when `claude`/`grok` differ from the versions tested in DECISIONS (claude 2.1.310, grok 1.0.70; a constant in doctor.py).
+- [~] T1.12 Gate fix: CLI provider hardening · slice C · owns: tradingagents/fork/providers/claude_args.py, tradingagents/fork/providers/grok_build.py, tests/fork/test_provider_hardening.py · deps: T1.8 · ETA 45m · attempts 0
+  - Accept: in claude_args, only `FileNotFoundError` maps to `ProviderAuthError("not_installed")`. Any other `OSError` (E2BIG, PermissionError) → `ProviderError("spawn_failed")`, which does not trigger fallback. Tests cover both.
+  - Accept: `max_retries` is removed from the claude_args passthrough (fork always uses 0). A test asserts an extra `max_retries` kwarg is ignored or rejected.
+  - Accept: grok's `scrub_env` drops every `XAI_*` var, not just `XAI_API_KEY`. A test covers it.
+  - Accept: every typed error raised from a CLI failure has both `__cause__` and `__context__` free of raw CLI output (raise with `from None`, then clear `__context__`, e.g. by raising outside the except block). A test walks the chain.
+  - Accept: probe (docs only, no model calls) whether grok loads user-level `~/.grok` config, MCP servers, hooks or instructions in headless mode, and whether a flag or env disables that without losing the login. Record the finding in the task report. If a safe switch exists, use it in the argv with a test; if not, note the residual risk.
+- [ ] T1.13 Gate fix: live smoke passes for real · slice D · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.10, T1.11, T1.12 · ETA 20m · attempts 0
+  - Accept: after T1.10–T1.12 merge, `uv run pytest -m integration tests/integration/test_live_smoke.py -v` passes live once (green, not skipped). The raw pytest summary + fork_usage totals are saved to `docs/probes/2026-10-25-smoke-verified.md`, with no secrets. One live run; at most one rerun for an environment cause, recorded.
 
 ## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: todo
 Milestone: the sentiment analyst sees Grok X sentiment plus free retail data, degrades cleanly, respects look-ahead, picks analysts per asset class, and the `scan` command works.
 Gate: full + e2e green · tester runs `scan` + one live analysis and checks the report sections · advisor sign-off → tag v0.3.0
 - [ ] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
-  - Accept: the argv is `grok -p --output-format streaming-json --max-turns 6 --disallowed-tools <every non-X tool>`, with the default permission mode and an empty temp cwd (MISTAKES #13, #14, #17).
+  - Accept: the argv is `grok --prompt-file <tmp> --output-format streaming-json --max-turns 6 --disallowed-tools <every non-X tool>`, with the default permission mode and an empty temp cwd (MISTAKES #13, #14, #17; `-p` can't be combined with `--prompt-file`, T1.4).
+  - Accept (fail-open guard, advisor gate 1): a denylist fails open when a grok update adds a tool. So the X fetch runs only when `grok --version` equals the version tested for this denylist (constant shared with doctor); any other version → `unavailable: untested_cli_version` (degraded), no call. Before trying a denylist, re-probe the allowlist forms once (≤2 live calls) to check whether any `--tools` value now keeps X search; prefer an allowlist if one works.
     - The denylist covers both `run_terminal_cmd` and `run_terminal_command`, plus write, search_replace, read_file, list_dir, grep, glob, web_search, web_fetch, open_page*, Agent/spawn_subagent, scheduler_*, workflow, monitor, use_tool, search_tool, image_* and *_to_video.
     - A unit test asserts the exact argv. Stderr containing "names no tool" → `ProviderError` (fail closed).
     - An `-m integration` test checks the live tool list under this argv contains no shell or file tool.
