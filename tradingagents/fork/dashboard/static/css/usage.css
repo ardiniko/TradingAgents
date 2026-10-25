@@ -1,0 +1,66 @@
+/* Usage page: extends the night-desk tokens from ../app.css. No inline styles anywhere (CSP). */
+
+.usage-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.usage-title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.usage-sub { margin: 2px 0 0; color: var(--text-dim); font-size: 13px; }
+.usage-note { margin: 10px 0 0; font-size: 12px; }
+
+.windows { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; }
+.window { padding: 5px 14px; color: var(--text-dim); font-size: 13px; border-right: 1px solid var(--line-strong); }
+.window:last-child { border-right: 0; }
+.window:hover { background: var(--panel-2); color: var(--text); text-decoration: none; }
+.window[aria-current="true"] { background: var(--ice-dim); color: var(--ice); }
+
+/* ---- provider cards: a colour spine per health, the sparkline is the centrepiece -------------- */
+.pcards { display: grid; gap: var(--gap); grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pcard {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 14px; min-width: 0;
+  background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--tone); border-radius: var(--r);
+}
+.pcard-idle { border-top-color: var(--line-strong); }
+.pcard-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pcard-name { margin: 0; font-size: 15px; font-weight: 600; }
+.pcard-blurb { margin: -4px 0 0; color: var(--text-faint); font-size: 12px; }
+.pcard-calls { display: flex; align-items: baseline; gap: 8px; }
+.pcard-big { font-size: 36px; font-weight: 700; line-height: 1; color: var(--text); }
+.pcard-idle .pcard-big { color: var(--text-faint); }
+.pcard-spark { display: flex; flex-direction: column; gap: 2px; }
+.pcard-spark .spark { width: 100%; height: 44px; }
+.pcard-spark-note { font-size: 11px; text-align: right; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0; padding-top: 10px; border-top: 1px dashed var(--line); }
+.metrics div { min-width: 0; }
+.metrics dt { color: var(--text-faint); font-size: 12px; }
+.metrics dd { margin: 0; font-size: 15px; color: var(--text); }
+.pcard-models { margin: 0; color: var(--text-faint); font-size: 12px; overflow-wrap: anywhere; }
+
+.usage-grid { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+
+/* ---- gauge --------------------------------------------------------------------------------- */
+.gauge-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.gauge-label { font-weight: 600; }
+.gauge-value { font-size: 18px; font-weight: 700; }
+.gauge-bar { display: block; width: 100%; height: 12px; margin: 8px 0 6px; overflow: visible; }
+.gauge-track { fill: var(--panel-2); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.gauge-fill { fill: var(--tone); }
+.gauge-tick { stroke: var(--text-faint); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.gauge-sub { margin: 0; font-size: 13px; }
+.gauge-note { margin: 4px 0 0; font-size: 12px; max-width: 62ch; }
+.opus { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.opus-count { font-size: 28px; font-weight: 700; min-width: 2ch; color: var(--text); }
+
+/* ---- tables and role map --------------------------------------------------------------------- */
+.row-today td { background: color-mix(in srgb, var(--ice-dim) 40%, transparent); }
+.neg-text { color: var(--neg); font-weight: 700; }
+.role-note { padding: 12px 16px 2px; }
+.fb { color: var(--text); }
+.fb-skipped { color: var(--text-faint); text-decoration: line-through; }
+
+@media (max-width: 1500px) {
+  .pcards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1280px) {
+  .usage-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .pcards { grid-template-columns: minmax(0, 1fr); }
+}
