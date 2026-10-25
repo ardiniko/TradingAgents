@@ -70,3 +70,16 @@ probe dry run contains: --tools "", --setting-sources "", --strict-mcp-config, g
 report test (tests/e2e/test_analysis_e2e.py::test_the_report_tree_and_html_page_are_saved) asserts: exactly 1 saved report tree, *.md in each section dir, complete_report.md contains "Scripted", HTML page starts with <!doctype html and contains the rating, results/<TICKER>/<DATE>/message_tool.log exists
 sandbox: outside pytest which(claude)=/home/x/.local/bin/claude; tests/fork/test_sandbox.py 18 passed
 FORK.md: all docs/* links exist; only external link is upstream GitHub URL
+
+=== Gate round 2 raw output (2026-10-25T04:58:45+00:00, HEAD 0e3ea19) ===
+$ uv run pytest -q --no-header -p no:cacheprovider
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_bedrock_provider.py:74: could not import 'langchain_aws': No module named 'langchain_aws'
+1438 passed, 1 skipped, 5 deselected, 20 warnings, 100 subtests passed in 19.02s
+exit 0
+$ uv run pytest -m e2e -q --no-header -p no:cacheprovider
+3 passed, 1441 deselected in 3.50s
+exit 0
+$ uv run ruff check .
+All checks passed!
+exit 0
