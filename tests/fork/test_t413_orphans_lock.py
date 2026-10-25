@@ -46,6 +46,8 @@ def holder(home):
 def running_job(conn, home, pid):
     jid = jm.enqueue(conn, "scan", {}, home)
     store.update_job(conn, jid, status="running", pid=pid)
+    conn.execute("UPDATE jobs SET started_at = '2000-01-01T00:00:00' WHERE id = ?", (jid,))   # T4.14: old
+    conn.commit()
     return jid
 
 
