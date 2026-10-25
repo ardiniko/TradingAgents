@@ -156,21 +156,48 @@ def _usage(role_cache: dict | None, ticker: str, trade_date: str) -> dict | None
     return data if data["roles"] else None
 
 
-def _attach_or_start(conn, store, environ: Mapping[str, str], config: Mapping) -> tuple[int, bool]:
-    """(run id, created here). ``TRADINGAGENTS_RUN_ID`` attaches to an existing run."""
+def started_now() -> str | None:
+    """The store's "now", for the graph to stamp an analysis start; None if the store is unavailable."""
+    try:
+        from .store import now_iso
+
+        return now_iso()
+    except Exception:  # noqa: BLE001 - never break an analysis for a timestamp
+        return None
+
+
+def _valid_start(value: Any) -> str | None:
+    """``value`` when it is a store-format timestamp, else None (the run then starts "now")."""
+    from datetime import datetime
+
+    try:
+        datetime.strptime(value, "%Y-%m-%dT%H:%M:%S")
+    except (TypeError, ValueError):
+        return None
+    return value
+
+
+def _attach_or_start(conn, store, environ: Mapping[str, str], config: Mapping,
+                     started_at: str | None = None) -> tuple[int, bool]:
+    """(run id, created here). ``TRADINGAGENTS_RUN_ID`` attaches to an existing run.
+
+    ``started_at`` applies only to a run created here; an attached run keeps its own start."""
     raw = str(environ.get(RUN_ID_ENV, "")).strip()
     if raw.isdigit() and conn.execute("SELECT 1 FROM runs WHERE id = ?", (int(raw),)).fetchone():
         return int(raw), False
     from tradingagents import __version__
 
     run_id = store.start_run(conn, "analysis", _trigger(environ), fork_version=_fork_version(),
-                             upstream_version=__version__)
+                             upstream_version=__version__, started_at=_valid_start(started_at))
     return run_id, True
 
 
 def record_analysis(config: Mapping, ticker: str, trade_date: Any, final_state: Mapping,
-                    role_cache: dict | None = None, *, environ: Mapping[str, str] | None = None) -> int | None:
+                    role_cache: dict | None = None, *, environ: Mapping[str, str] | None = None,
+                    started_at: str | None = None) -> int | None:
     """Write one finished analysis to the decision DB; returns the decision id, else None.
+
+    ``started_at`` (store timestamp format) is when the analysis began; it dates a standalone run only.
 
     No-op (and no DB access) with the fork off or without a final decision. Never raises.
     """
@@ -197,7 +224,7 @@ def record_analysis(config: Mapping, ticker: str, trade_date: Any, final_state: 
         usage = _usage(role_cache, ticker, trade_date)
 
         conn = store.connect()
-        run_id, created = _attach_or_start(conn, store, environ, config)
+        run_id, created = _attach_or_start(conn, store, environ, config, started_at)
         decision_id = store.add_decision(
             conn, run_id=run_id, ticker=ticker, trade_date=trade_date, rating=run_rating(dict(final_state)),
             thesis=thesis_from(decision), asset_class=_asset_class(ticker),

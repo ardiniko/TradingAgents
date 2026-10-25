@@ -207,6 +207,7 @@ class TradingAgentsGraph:
         graph, making the flag a no-op.
         """
         self._resuming = False
+        self._fork_started_at = fork_recorder.started_now()   # fork: run start (propagate and CLI both begin here)
         asset_class.prepare_graph(self, company_name)   # fork: analysts per asset class
         if not self.config.get("checkpoint_enabled"):
             return None
@@ -372,7 +373,7 @@ class TradingAgentsGraph:
         for reflection on the next same-ticker run. propagate() and the CLI both end here."""
         self._log_state(trade_date, final_state)
         fork_usage.write_run_usage(self._fork_role_cache(), self.config.get("results_dir"), company_name, trade_date)
-        fork_recorder.record_analysis(self.config, company_name, trade_date, final_state, self._fork_role_cache())   # fork: decision DB
+        fork_recorder.record_analysis(self.config, company_name, trade_date, final_state, self._fork_role_cache(), started_at=getattr(self, "_fork_started_at", None))   # fork: decision DB
         decision =final_state.get("final_trade_decision")
         if not decision:
             logger.warning("No final decision for %s on %s; nothing added to the memory log",
