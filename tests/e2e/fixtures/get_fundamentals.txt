@@ -1,0 +1,5 @@
+Name: Apple Inc.
+Sector: Technology
+Market Cap: 3.5T
+PE Ratio (TTM): 31.2
+Revenue Growth: 6.1%
