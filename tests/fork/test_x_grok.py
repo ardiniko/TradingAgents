@@ -93,21 +93,19 @@ def test_call_uses_empty_cwd_prompt_file_and_scrubbed_env(fake, monkeypatch):
 @pytest.mark.unit
 def test_child_env_is_isolated(fake, monkeypatch):
     seen = {}
-    real_run = subprocess.run
+    real_run = x_grok._run_group
 
-    def spy(argv, *a, **kw):
+    def spy(argv, **kw):
         if "--prompt-file" in argv:
             seen.update(kw["env"])
-            seen["_stdin"] = kw.get("stdin")
-        return real_run(argv, *a, **kw)
+        return real_run(argv, **kw)
 
     monkeypatch.setenv("XAI_API_KEY", "")
-    monkeypatch.setattr(x_grok.subprocess, "run", spy)
+    monkeypatch.setattr(x_grok, "_run_group", spy)
     assert run().status == "ok"
     assert "XAI_API_KEY" not in seen
     assert seen["GROK_MEMORY"] == "0"
     assert seen["GROK_CLAUDE_HOOKS_ENABLED"] == "0"
-    assert seen["_stdin"] == subprocess.DEVNULL
 
 
 # --- success, schema ------------------------------------------------------------------------
@@ -263,15 +261,11 @@ def test_cli_errors_become_unavailable_with_a_category(fake, script, reason):
 
 @pytest.mark.unit
 def test_timeout_is_unavailable(fake, monkeypatch):
-    real_run = subprocess.run
+    def slow(argv, **kw):
+        assert kw["timeout"] == 300
+        raise subprocess.TimeoutExpired(argv, kw["timeout"])
 
-    def slow(argv, *a, **kw):
-        if "--prompt-file" in argv:
-            assert kw["timeout"] == 300
-            raise subprocess.TimeoutExpired(argv, kw["timeout"])
-        return real_run(argv, *a, **kw)
-
-    monkeypatch.setattr(x_grok.subprocess, "run", slow)
+    monkeypatch.setattr(x_grok, "_run_group", slow)
     result = run()
     assert (result.status, result.reason) == ("unavailable", "timeout")
 

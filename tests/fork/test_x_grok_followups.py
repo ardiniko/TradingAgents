@@ -100,9 +100,7 @@ def test_timeout_with_capacity_stderr_is_capacity(fake, monkeypatch):
         raise subprocess.TimeoutExpired("grok", 1, output=b"", stderr=b"HTTP 500 model is currently at capacity")
 
     fake("grok_x_ok")
-    monkeypatch.setattr(x_grok.subprocess, "run", lambda argv, **k: (
-        boom() if "--version" not in argv else subprocess.CompletedProcess(argv, 0, x_grok.TESTED_GROK_VERSION, "")
-    ))
+    monkeypatch.setattr(x_grok, "_run_group", lambda argv, **k: boom())
     result = run()
     assert result.reason == "provider_capacity" and "wall_ms" in result.usage
 
@@ -110,11 +108,9 @@ def test_timeout_with_capacity_stderr_is_capacity(fake, monkeypatch):
 @pytest.mark.unit
 def test_plain_timeout_stays_timeout(fake, monkeypatch):
     def boom(argv, **k):
-        if "--version" in argv:
-            return subprocess.CompletedProcess(argv, 0, x_grok.TESTED_GROK_VERSION, "")
         raise subprocess.TimeoutExpired("grok", 1)
 
-    monkeypatch.setattr(x_grok.subprocess, "run", boom)
+    monkeypatch.setattr(x_grok, "_run_group", boom)
     assert run().reason == "timeout"
 
 

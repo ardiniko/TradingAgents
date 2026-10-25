@@ -47,7 +47,8 @@ def test_in_progress_calls_and_answer_text_never_count():
         {"type": "tool_call_update", "toolCallId": "a", "status": "in_progress", "rawOutput": {"name": "x_keyword_search"}},
         {"type": "text", "data": "x_keyword_search"},
     ])
-    assert x_grok.completed_tool_names(raw) == ([], [])
+    # T2.10: a call that never completes is foreign (fail closed), even if it names an X tool
+    assert x_grok.completed_tool_names(raw) == ([], ["unknown"])
 
 
 @pytest.mark.unit

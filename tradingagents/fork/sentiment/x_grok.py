@@ -10,7 +10,9 @@ docs/probes/2026-10-25-xfetch.md), so the fetch uses a denylist. A denylist fail
 a grok update adds a tool, so it runs only on the exact CLI version it was tested with
 (``TESTED_GROK_VERSION``, checked once per process). The permission mode stays default,
 the cwd is an empty temp dir, ``--always-approve`` is never passed (MISTAKES #14) and the
-child env is ``grok_build.isolate_env`` (DECISIONS #41).
+child env is ``grok_build.isolated_env``: no XAI_* vars, no foreign-config scans, and a fresh
+``HOME``/``GROK_HOME`` holding only a symlink to the login (DECISIONS #41, #47). The child
+runs in its own session and a timeout kills the whole process group.
 
 Safety rules held here:
 - live-only data: a historical ``trade_date`` is ``withheld`` with no call (MISTAKES #8);
@@ -31,6 +33,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -48,6 +51,7 @@ from tradingagents.fork.providers.grok_build import (
     classify_failure,
     is_capacity_text,
     isolate_env,
+    isolated_env,
     json_in_text,
 )
 from tradingagents.fork.sentiment.schemas import ModelOutput, XSentiment
@@ -73,7 +77,8 @@ _SUFFIX_RE = re.compile(r"-(?:USD[TC]?|EUR|GBP|JPY)$", re.I)
 _SAFE_RE = re.compile(r"[^A-Za-z0-9._-]")
 _SAFE_TAG_RE = re.compile(r"[^A-Za-z0-9$._-]")
 
-_VERSION_CACHE: dict[str, str] = {}
+_VERSION_CACHE: dict[tuple[str, int, int], str] = {}  # (path, st_ino, st_mtime_ns) -> x.y.z
+KILL_GRACE = 3.0  # seconds between SIGTERM and SIGKILL of a timed-out process group
 
 # grok 1.0.70 warns `--disallowed-tools "open_page", "open_page_with_find" name no tool, so
 # they remove nothing` on every run: those two names are not tools on this route (observed
@@ -167,24 +172,39 @@ def completed_tool_names(raw: str) -> tuple[list[str], list[str]]:
     counts as other. A completed call with no name at all counts as ``unknown``. Both fail
     closed. Names in the answer text never count.
     """
-    started: dict[str, str] = {}
-    x_names: set[str] = set()
-    other: set[str] = set()
+    labels: dict[str, str] = {}  # toolCallId -> name from the start event
+    seen: list[str] = []  # every toolCallId in the stream, in order
+    completed: dict[str, str | None] = {}  # id -> executed name of a completed call
+    anonymous = 0
     for event in _events(raw):
         kind = event.get("type")
+        if kind not in ("tool_call", "tool_call_update"):
+            continue
+        raw_id = event.get("toolCallId")
+        if raw_id is None:  # cannot be matched to a start: only a completion matters
+            if kind == "tool_call_update" and event.get("status") == "completed":
+                anonymous += 1
+            continue
+        cid = str(raw_id)
+        if cid not in labels and cid not in completed:
+            seen.append(cid)
         if kind == "tool_call":
-            name = _tool_name(event.get("toolName"))
-            if name and event.get("toolCallId") is not None:
-                started[str(event["toolCallId"])] = name
-        elif kind == "tool_call_update" and event.get("status") == "completed":
+            labels.setdefault(cid, _tool_name(event.get("toolName")) or "")
+        elif event.get("status") == "completed":
             raw_out = event.get("rawOutput")
-            name = (_tool_name(raw_out.get("name")) if isinstance(raw_out, dict) else None) or started.get(
-                str(event.get("toolCallId"))
-            )
-            if name and name.startswith("x_"):
-                x_names.add(name)
-            else:
-                other.add(name or "unknown")
+            name = _tool_name(raw_out.get("name")) if isinstance(raw_out, dict) else None
+            if name and name.startswith("x_") or cid not in completed:
+                completed[cid] = name
+    x_names: set[str] = set()
+    other: set[str] = set()
+    for cid in seen:
+        name = completed.get(cid) if cid in completed else None
+        if name and name.startswith("x_"):
+            x_names.add(name)  # the only way a call is not foreign
+        else:  # started only, failed, label-only, or a completed non-X tool
+            other.add(name or labels.get(cid) or "unknown")
+    if anonymous:
+        other.add("unknown")
     return sorted(x_names), sorted(other)
 
 
@@ -243,9 +263,14 @@ def _grok_bin() -> str | None:
 
 
 def _grok_version(grok_bin: str) -> str | None:
-    """``grok --version`` as ``x.y.z``, cached per process (only a parsed version is cached)."""
-    if grok_bin in _VERSION_CACHE:
-        return _VERSION_CACHE[grok_bin]
+    """``grok --version`` as ``x.y.z``, cached per process (only a parsed version is cached).
+
+    The key is ``(path, st_ino, st_mtime_ns)`` of the resolved binary, so a replaced (updated)
+    binary is re-checked. An unreadable binary is not cached at all.
+    """
+    key = _version_key(grok_bin)
+    if key is not None and key in _VERSION_CACHE:
+        return _VERSION_CACHE[key]
     version = None
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         done = subprocess.run(
@@ -254,9 +279,18 @@ def _grok_version(grok_bin: str) -> str | None:
         )
         match = _VERSION_RE.search(done.stdout or "") if done.returncode == 0 else None
         version = match.group(0) if match else None
-    if version:
-        _VERSION_CACHE[grok_bin] = version
+    if version and key is not None:
+        _VERSION_CACHE[key] = version
     return version
+
+
+def _version_key(grok_bin: str) -> tuple[str, int, int] | None:
+    resolved = shutil.which(grok_bin) or grok_bin
+    try:
+        st = os.stat(resolved)  # follows symlinks: a versioned target swap changes inode/mtime
+    except OSError:
+        return None
+    return (grok_bin, st.st_ino, st.st_mtime_ns)
 
 
 @dataclass
@@ -272,6 +306,44 @@ def _as_text(value) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", "replace")
     return value if isinstance(value, str) else ""
+
+
+def _signal_group(proc: subprocess.Popen, sig: int) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+        os.killpg(proc.pid, sig)  # the child leads its own session/group (start_new_session)
+
+
+def _run_group(argv: list[str], *, cwd: str, env: dict[str, str], timeout: float):
+    """Run ``argv`` in its own session. On timeout kill the whole group: TERM, grace, KILL.
+
+    Grok spawns children (tool processes, a leader); ``subprocess.run`` would kill only the
+    direct child and leave them running. Returns a ``CompletedProcess``; raises
+    ``TimeoutExpired`` (with whatever output was captured) after the group is dead.
+    """
+    proc = subprocess.Popen(
+        argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd,
+        stdin=subprocess.DEVNULL, env=env, start_new_session=True,
+    )
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _signal_group(proc, signal.SIGTERM)
+        try:
+            out, err = proc.communicate(timeout=KILL_GRACE)
+        except subprocess.TimeoutExpired:
+            _signal_group(proc, signal.SIGKILL)
+            try:
+                out, err = proc.communicate(timeout=KILL_GRACE)
+            except subprocess.TimeoutExpired:  # a pipe is held by something that escaped
+                out = err = ""
+        _signal_group(proc, signal.SIGKILL)  # stragglers that ignored TERM
+        raise subprocess.TimeoutExpired(argv, timeout, output=out, stderr=err) from None
+    except BaseException:
+        _signal_group(proc, signal.SIGKILL)
+        proc.wait()
+        raise
+    _signal_group(proc, signal.SIGKILL)  # a child that outlived grok must not outlive the run
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
 def _run_cli(grok_bin: str, prompt: str, *, tag: str = "x") -> CliRun:
@@ -292,11 +364,8 @@ def _run_cli(grok_bin: str, prompt: str, *, tag: str = "x") -> CliRun:
         with open(prompt_path, "w", encoding="utf-8") as fh:
             fh.write(prompt)
         try:
-            done = subprocess.run(
-                build_argv(prompt_path, grok_bin),
-                capture_output=True, text=True, timeout=TIMEOUT, cwd=cwd,
-                stdin=subprocess.DEVNULL, env=isolate_env(os.environ),
-            )
+            with isolated_env(os.environ) as env:  # fresh HOME/GROK_HOME, auth symlink only
+                done = _run_group(build_argv(prompt_path, grok_bin), cwd=cwd, env=env, timeout=TIMEOUT)
         except subprocess.TimeoutExpired as exc:
             stdout, stderr = _as_text(exc.stdout), _as_text(exc.stderr)
             # xAI capacity retries are what makes a run hang: say so when the output shows it.
@@ -388,6 +457,9 @@ END = "<<<END_X_SENTIMENT_DATA>>>"
 def _q(value) -> str:
     """JSON-quote a value on one line: quotes, newlines and non-ASCII escaped, ``<>`` too."""
     return json.dumps(value, ensure_ascii=True).replace("<", "\\u003c").replace(">", "\\u003e")
+
+
+quote_json = _q  # public: other untrusted-text renderers (retail) reuse this quoting
 
 
 def render_for_prompt(xs: XSentiment) -> str:
