@@ -176,7 +176,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
   - Accept: `fork_usage.json` data lands in `role_calls`. A recorder failure never fails the analysis (it is logged instead).
 - [ ] T3.3 Doctor-before-daily health snapshot · slice B · owns: tradingagents/fork/health.py, tests/fork/test_health.py · deps: T1.5, T3.1 · ETA 45m · attempts 0
   - Accept: `health.snapshot()` stores, per subscription, ok/expires_at in the DB, and flags a Grok expiry ≤48h. An invalid Grok login yields `grok_ok=false` without raising.
-- [~] T3.4 systemd user timer + installer · slice C · owns: scripts/systemd/tradingagents-daily.service, scripts/systemd/tradingagents-daily.timer, scripts/install-timer.sh, tests/fork/test_systemd_units.py · deps: — · ETA 45m · attempts 0
+- [x] T3.4 systemd user timer + installer · slice C · owns: scripts/systemd/tradingagents-daily.service, scripts/systemd/tradingagents-daily.timer, scripts/install-timer.sh, tests/fork/test_systemd_units.py · deps: — · ETA 45m · attempts 0
   - Accept: the timer has `OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York` and `Persistent=true`. The service runs `uv run --project <repo> tradingagents daily` with `TRADINGAGENTS_NO_UPDATE_CHECK=1`.
   - Accept: `systemd-analyze calendar` validates the schedule (the test skips if it is unavailable).
   - Accept: the installer is idempotent, supports `--uninstall` and prints the next trigger. Tests never enable the units.
