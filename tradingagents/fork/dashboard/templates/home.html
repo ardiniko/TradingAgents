@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+
+{# ---- health strip -------------------------------------------------------------------------- #}
+<section class="strip" id="health-strip" aria-label="System health">
+  <div class="strip-pills">
+    {% for p in health.pills %}
+    {{ c.pill(p.name, p.tone, p.state, p.version, p.detail) }}
+    {% endfor %}
+  </div>
+  <dl class="strip-facts">
+    <div class="fact{% if health.grok_expiry and health.grok_expiry.soon %} fact-alert tone-{{ health.grok_expiry.tone }}{% endif %}" id="grok-expiry">
+      <dt>Grok login</dt>
+      <dd class="num">{% if health.grok_expiry %}{{ health.grok_expiry.text | replace("Grok login ", "") }}{% else %}no expiry recorded{% endif %}</dd>
+    </div>
+    <div class="fact" id="last-daily">
+      <dt>Last daily run</dt>
+      <dd class="num">{% if health.last_daily %}{{ health.last_daily.age }}{% else %}never{% endif %}</dd>
+    </div>
+    <div class="fact{% if health.lock == 'held' %} fact-alert tone-info{% endif %}" id="run-lock">
+      <dt>Run lock</dt>
+      <dd class="num">{{ health.lock }}</dd>
+    </div>
+  </dl>
+  {% if health.stale %}
+  <p class="strip-note tone-warn" id="stale-note">{{ health.stale }}</p>
+  {% endif %}
+  {% for note in health.notes %}
+  <p class="strip-note tone-warn">{{ note | capitalize }}</p>
+  {% endfor %}
+</section>
+
+<div class="grid">
+  {# ---- watchlist -------------------------------------------------------------------------- #}
+  <div class="grid-main">
+    {% call c.card("Watchlist", meta=(watchlist.cards | length ~ " symbols"), id="watchlist") %}
+      {% if watchlist.cards %}
+      <ul class="tiles">
+        {% for w in watchlist.cards %}
+        <li class="tile tone-{{ w.tone }}" data-symbol="{{ w.symbol }}">
+          <div class="tile-top">
+            <a class="tile-symbol num" href="/tickers/{{ w.symbol | urlencode }}">{{ w.symbol }}</a>
+            {{ c.rating(w.rating) }}
+          </div>
+          <p class="tile-thesis"{% if w.thesis %} title="{{ w.thesis }}"{% endif %}>
+            {% if w.thesis %}{{ w.thesis }}{% elif w.rating %}No thesis recorded.{% else %}No decision yet. Run an analysis to fill this card.{% endif %}
+          </p>
+          <div class="tile-foot">
+            <span class="tile-date num">{{ w.trade_date or "no trade date" }}</span>
+            {{ c.sparkline(w.spark, slot=w.symbol, label=w.symbol ~ " price trend") }}
+            {% if w.degraded %}{{ c.badge("degraded", "warn", w.degraded | join(", ")) }}{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ c.empty("No symbols on the watchlist", "Add symbols = [\"NVDA\", \"AAPL\"] to " ~ watchlist.path ~ ", then reload.") }}
+      {% endif %}
+    {% endcall %}
+  </div>
+
+  {# ---- scan top 5 ------------------------------------------------------------------------- #}
+  <div class="grid-side">
+    {% call c.card("Latest scan, top 5", meta=(scan.created_at | age(now) if scan else none), id="scan") %}
+      {% if scan %}
+        {% if scan.degraded %}
+        {{ c.notice("Degraded scan: " ~ (scan.reasons.values() | join(", ") if scan.reasons else "a source was unavailable")) }}
+        {% endif %}
+        {% if scan.rows %}
+        {% call c.table(["#", "Symbol", "Sources", ">Mentions", ">Score"], label="Latest scan top 5") %}
+          {% for r in scan.rows %}
+          <tr>
+            <td class="num dim">{{ r.position if r.position is not none else loop.index }}</td>
+            <td class="num strong">{{ r.symbol }}</td>
+            <td>{% for s in r.sources %}{{ c.badge(s, "info") }} {% else %}<span class="dim">none</span>{% endfor %}</td>
+            <td class="num r">{{ r.mentions if r.mentions is not none else "-" }}</td>
+            <td class="num r">{{ "%.3f" | format(r.score) if r.score is number else "-" }}</td>
+          </tr>
+          {% endfor %}
+        {% endcall %}
+        {% else %}
+        {{ c.empty("The last scan found nothing", "Every source returned no rows. Check the Scans page for the reason.") }}
+        {% endif %}
+      {% else %}
+      {{ c.empty("No scans yet", "Run `tradingagents scan` and its ranking shows up here.") }}
+      {% endif %}
+    {% endcall %}
+  </div>
+</div>
+
+{# ---- recent runs -------------------------------------------------------------------------- #}
+{% call c.card("Recent runs", meta=(none if not runs else "latest " ~ (runs | length)), id="runs", flush=true) %}
+  {% if runs %}
+  {% call c.table(["Run", "Kind", "Trigger", "Status", "Started", ">Duration", ">Decisions"], label="Recent runs") %}
+    {% for r in runs %}
+    <tr>
+      <td class="num dim"><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+      <td>{{ r.kind }}</td>
+      <td>{{ r.trigger }}</td>
+      <td>{{ c.badge(r.status, r.tone) }}</td>
+      <td class="num" title="{{ r.started_at | stamp }} UTC">{{ r.started_at | age(now) }}</td>
+      <td class="num r">{{ r.duration }}</td>
+      <td class="num r">{{ r.n_decisions }}</td>
+    </tr>
+    {% endfor %}
+  {% endcall %}
+  {% else %}
+  {{ c.empty("No runs recorded", "Analyses, scans and daily runs appear here as they finish.") }}
+  {% endif %}
+{% endcall %}
+
+{% endblock %}

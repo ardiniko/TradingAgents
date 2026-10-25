@@ -1,0 +1,83 @@
+{#- Shared dashboard components. Import with: {% import "_components.html" as c %}
+    Tones: pos, warn, neg, info, mute. Nothing here may use style="" or inline script (CSP). -#}
+
+{% macro badge(text, tone="mute", title=none) -%}
+<span class="badge tone-{{ tone }}"{% if title %} title="{{ title }}"{% endif %}>{{ text }}</span>
+{%- endmacro %}
+
+{% macro rating(value, title=none) -%}
+{%- if value -%}
+<span class="badge badge-rating tone-{{ value | rating_tone }}"{% if title %} title="{{ title }}"{% endif %}>{{ value }}</span>
+{%- else -%}
+<span class="badge badge-rating tone-mute">no call</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro pill(name, tone="mute", state="", version=none, detail=none) -%}
+<span class="pill tone-{{ tone }}"{% if detail %} title="{{ detail }}"{% endif %}>
+  <span class="pill-dot" aria-hidden="true"></span>
+  <span class="pill-name">{{ name }}</span>
+  <span class="pill-state">{{ state }}</span>
+  {% if version %}<span class="pill-ver">v{{ version }}</span>{% endif %}
+</span>
+{%- endmacro %}
+
+{% macro stat(label, value, sub=none, tone="mute") -%}
+<div class="stat tone-{{ tone }}">
+  <div class="stat-label">{{ label }}</div>
+  <div class="stat-value num">{{ value }}</div>
+  {% if sub %}<div class="stat-sub">{{ sub }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- Panel with a title row. Body comes from the call block; `meta` is small right-aligned text. -#}
+{% macro card(title, meta=none, id=none, flush=false) -%}
+<section class="card{% if flush %} card-flush{% endif %}"{% if id %} id="{{ id }}"{% endif %} aria-label="{{ title }}">
+  <header class="card-head">
+    <h2 class="card-title">{{ title }}</h2>
+    {% if meta %}<span class="card-meta">{{ meta }}</span>{% endif %}
+  </header>
+  <div class="card-body">{{ caller() }}</div>
+</section>
+{%- endmacro %}
+
+{#- Data table. `columns` is a list of header strings; rows come from the call block as <tr>s.
+    Prefix a column with ">" to right-align it (numeric columns). -#}
+{% macro table(columns, label="Table") -%}
+<div class="table-wrap">
+  <table class="table" aria-label="{{ label }}">
+    <thead><tr>
+      {% for col in columns %}<th scope="col"{% if col.startswith(">") %} class="r"{% endif %}>{{ col.lstrip(">") }}</th>{% endfor %}
+    </tr></thead>
+    <tbody>{{ caller() }}</tbody>
+  </table>
+</div>
+{%- endmacro %}
+
+{#- Sparkline. `points` is a list of numbers (or None). Without data it renders an empty slot that
+    T4.6 hydrates; `slot` is the data hook (data-sparkline="SYMBOL"). -#}
+{% macro sparkline(points=none, slot=none, label="Price trend", tone="info") -%}
+{% set pts = points | sparkpoints if points else "" %}
+<span class="spark tone-{{ tone }}"{% if slot %} data-sparkline="{{ slot }}"{% endif %}>
+  <svg viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="{{ label }}">
+    {% if pts %}<polyline points="{{ pts }}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    {% else %}<line x1="2" y1="12" x2="94" y2="12" stroke="currentColor" stroke-width="1" stroke-dasharray="2 4" opacity=".35" vector-effect="non-scaling-stroke"/>{% endif %}
+  </svg>
+</span>
+{%- endmacro %}
+
+{% macro empty(title, hint=none) -%}
+<div class="empty">
+  <p class="empty-title">{{ title }}</p>
+  {% if hint %}<p class="empty-hint">{{ hint }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- Error / loading placeholders for panels that fill in later (htmx targets). -#}
+{% macro notice(text, tone="warn") -%}
+<div class="notice tone-{{ tone }}" role="status">{{ text }}</div>
+{%- endmacro %}
+
+{% macro loading(text="Loading") -%}
+<div class="loading" role="status" aria-live="polite"><span class="loading-bar" aria-hidden="true"></span>{{ text }}</div>
+{%- endmacro %}
