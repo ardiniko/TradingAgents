@@ -290,25 +290,28 @@ def get_job(conn: sqlite3.Connection, job_id: int) -> Job | None:
 
 # --- reads --------------------------------------------------------------------------------
 
-def recent_runs(conn: sqlite3.Connection, limit: int = 20, *, kind: str | None = None) -> list[Run]:
-    """Newest first, each with its decision count."""
+def recent_runs(conn: sqlite3.Connection, limit: int = 20, *, kind: str | None = None,
+                include_shadow: bool = False) -> list[Run]:
+    """Newest first, each with its main-decision count (shadow rows only with ``include_shadow``)."""
     return _all(
         conn, Run,
-        "SELECT r.*, (SELECT COUNT(*) FROM decisions d WHERE d.run_id = r.id) AS n_decisions FROM runs r "
-        "WHERE (? IS NULL OR r.kind = ?) ORDER BY r.started_at DESC, r.id DESC LIMIT ?",
-        (kind, kind, limit),
+        "SELECT r.*, (SELECT COUNT(*) FROM decisions d WHERE d.run_id = r.id AND (? OR d.shadow = 0)) AS n_decisions "
+        "FROM runs r WHERE (? IS NULL OR r.kind = ?) ORDER BY r.started_at DESC, r.id DESC LIMIT ?",
+        (int(include_shadow), kind, kind, limit),
     )
 
 
-def run_detail(conn: sqlite3.Connection, run_id: int) -> RunDetail | None:
-    run = _one(conn, Run, "SELECT r.*, (SELECT COUNT(*) FROM decisions d WHERE d.run_id = r.id) AS n_decisions "
-                          "FROM runs r WHERE r.id = ?", (run_id,))
+def run_detail(conn: sqlite3.Connection, run_id: int, *, include_shadow: bool = False) -> RunDetail | None:
+    """A run with everything attached; shadow decisions (and their count) only with ``include_shadow``."""
+    run = _one(conn, Run, "SELECT r.*, (SELECT COUNT(*) FROM decisions d WHERE d.run_id = r.id AND (? OR d.shadow = 0)) "
+                          "AS n_decisions FROM runs r WHERE r.id = ?", (int(include_shadow), run_id))
     if run is None:
         return None
     args = (run_id,)
     return RunDetail(
         run=run,
-        decisions=_all(conn, Decision, "SELECT * FROM decisions WHERE run_id = ? ORDER BY id", args),
+        decisions=_all(conn, Decision, "SELECT * FROM decisions WHERE run_id = ? AND (? OR shadow = 0) ORDER BY id",
+                       (run_id, int(include_shadow))),
         role_calls=_all(conn, RoleCall, "SELECT * FROM role_calls WHERE run_id = ? ORDER BY id", args),
         x_payloads=_all(conn, XPayload, "SELECT * FROM x_payloads WHERE run_id = ? ORDER BY id", args),
         retail_payloads=_all(conn, RetailPayload, "SELECT * FROM retail_payloads WHERE run_id = ? ORDER BY id", args),
@@ -318,11 +321,13 @@ def run_detail(conn: sqlite3.Connection, run_id: int) -> RunDetail | None:
     )
 
 
-def ticker_history(conn: sqlite3.Connection, ticker: str, limit: int | None = None) -> list[Decision]:
-    """A ticker's decisions, newest first, each with its settlements attached."""
+def ticker_history(conn: sqlite3.Connection, ticker: str, limit: int | None = None, *,
+                   include_shadow: bool = False) -> list[Decision]:
+    """A ticker's main decisions (shadow only on request), newest first, each with its settlements attached."""
     decisions = _all(conn, Decision,
-                     "SELECT * FROM decisions WHERE ticker = ? COLLATE NOCASE ORDER BY decided_at DESC, id DESC "
-                     "LIMIT ?", (ticker, -1 if limit is None else limit))
+                     "SELECT * FROM decisions WHERE ticker = ? COLLATE NOCASE AND (? OR shadow = 0) "
+                     "ORDER BY decided_at DESC, id DESC LIMIT ?",
+                     (ticker, int(include_shadow), -1 if limit is None else limit))
     out = []
     for decision in decisions:
         settled = _all(conn, Settlement, "SELECT * FROM settlements WHERE decision_id = ? ORDER BY horizon_days",

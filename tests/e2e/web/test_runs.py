@@ -141,12 +141,12 @@ def test_ticker_page_timeline_history_and_chips(page: Page, site, screenshots):
     expect(head).to_contain_text("Buy")
     expect(head).to_contain_text("2026-10-26")
     expect(page.locator("#detail-link")).to_have_attribute("href", "/tickers/NVDA/detail")
-    expect(page.locator("#timeline circle.rn-marker")).to_have_count(4)
-    # marker colours carry the rating: Buy (green) differs from Hold (amber) and the shadow Sell (red)
+    expect(page.locator("#timeline circle.rn-marker")).to_have_count(3)   # T5.7: shadow decisions are out of main views
+    # marker colours carry the rating: Buy (green) differs from Hold (amber)
     fills = page.locator("#timeline circle.rn-marker").evaluate_all(
         "els => els.map(e => getComputedStyle(e).fill + '|' + getComputedStyle(e).stroke)")
-    assert len(set(fills)) >= 3
-    expect(page.locator("#history tbody tr")).to_have_count(4)
+    assert len(set(fills)) >= 2
+    expect(page.locator("#history tbody tr")).to_have_count(3)
     expect(page.locator("#history .rn-chip")).to_have_count(2)
     expect(page.locator("#history")).to_contain_text("+1.2%")
     page.locator("#timeline a").last.click()   # the latest marker links to its run

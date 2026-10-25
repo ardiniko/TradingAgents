@@ -291,13 +291,13 @@ def test_ticker_header_timeline_and_history(client):
     assert 'href="/tickers/NVDA/detail"' in head
     timeline = html[html.index('id="timeline"'):html.index('id="history"')]
     assert "<svg" in timeline and "<script" not in timeline
-    assert timeline.count("<circle") == 4   # old Hold, Overweight, shadow Sell, Buy
-    assert "rn-shadow" in timeline and "rn-latest" in timeline
+    assert timeline.count("<circle") == 3   # old Hold, Overweight, Buy (T5.7: shadow Sell is out of main views)
+    assert "rn-latest" in timeline
     assert 'aria-label="2026-10-26: Buy"' in timeline
     history = html[html.index('id="history"'):]
     dates = re.findall(r'<tr data-decision="\d+">\s*<td class="num">(\d{4}-\d{2}-\d{2})', history)
-    assert dates == ["2026-10-26", "2026-10-21", "2026-10-21", "2026-10-17"]   # newest first
-    assert "shadow" in history and 'href="/runs/' in history and "a1b2c3d4e5f6" in history
+    assert dates == ["2026-10-26", "2026-10-21", "2026-10-17"]   # newest first, main only
+    assert 'href="/runs/' in history and "a1b2c3d4e5f6" in history
 
 
 def test_ticker_settlement_chips_only_when_settlements_exist(client):

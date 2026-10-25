@@ -23,6 +23,13 @@ RATINGS = ["Buy", "Overweight", "Hold", "Sell", "Underweight"]
 TICKERS = [("NVDA", "us_equity"), ("MSFT", "us_equity"), ("BTC-USD", "crypto"), ("SPY", "us_etf")]
 
 
+def answered(conn, run, did, ticker, provider, model, *, shadow=False):
+    """T5.7: the accuracy page attributes the PM provider from role_calls (who answered), not role_map."""
+    role = "portfolio_manager_shadow" if shadow else "portfolio_manager"
+    store.add_role_calls(conn, run, {"roles": {role: {"provider": provider, "model": model, "calls": 1}}},
+                         decision_id=did, ticker=ticker)
+
+
 def seed_accuracy(db):
     conn = store.connect(db)
     try:
@@ -36,6 +43,7 @@ def seed_accuracy(db):
                 conn, run_id=run, ticker=ticker, asset_class=klass, rating=rating,
                 trade_date=(datetime(2026, 8, 3).date() + timedelta(days=i)).isoformat(),
                 role_map={"portfolio_manager": {"provider": provider, "model": model}})
+            answered(conn, run, did, ticker, provider, model)
             for horizon in (5, 20) if i < 12 else (5,):
                 store.add_settlement(conn, decision_id=did, horizon_days=horizon, close_at_decision=100.0,
                                      close_at_horizon=102.0, ret=excess + 0.004, bench_ticker="SPY",
@@ -46,6 +54,7 @@ def seed_accuracy(db):
                                      trade_date=(datetime(2026, 8, 3).date() + timedelta(days=i)).isoformat(),
                                      shadow=True, role_map={"portfolio_manager": {"provider": "grok_build",
                                                                                   "model": "grok-4.7"}})
+            answered(conn, run, did, "NVDA", "grok_build", "grok-4.7", shadow=True)
             store.add_settlement(conn, decision_id=did, horizon_days=5, close_at_decision=100.0,
                                  close_at_horizon=99.0, ret=-0.01, bench_ticker="SPY", bench_ret=0.0,
                                  excess=-0.05, hit=False, settled_at="2026-10-20T00:00:00")
@@ -53,6 +62,7 @@ def seed_accuracy(db):
                                   trade_date="2026-09-30",
                                   role_map={"portfolio_manager": {"provider": "<img src=x onerror=alert(1)>",
                                                                   "model": "m"}})
+        answered(conn, run, evil, "XSS", "<img src=x onerror=alert(1)>", "m")
         store.add_settlement(conn, decision_id=evil, horizon_days=5, close_at_decision=1.0, close_at_horizon=1.1,
                              ret=0.1, bench_ticker="SPY", bench_ret=0.0, excess=0.1, hit=True,
                              settled_at="2026-10-26T00:00:00")
@@ -133,9 +143,10 @@ def test_accuracy_page_renders_stats_groups_curve_and_ab(page: Page, site, scree
     assert width > 0
 
     expect(page.locator("#by-provider")).not_to_contain_text("grok_build")   # shadow stays out of main stats
-    expect(page.locator("#ab")).to_contain_text("Shadow grok_build:grok-4.7")
-    expect(page.locator('#ab tr[data-group="Shadow, all providers"] [data-cell="n"]')).to_have_text("4")
-    expect(page.locator('#ab tr[data-group="Main call"] [data-cell="n"]')).to_have_text("37")
+    # T5.7: the A/B card counts PAIRS only (same run, ticker and date): 1 of the 4 shadow rows pairs a main call
+    expect(page.locator('#ab [data-cell="pairs"]')).to_contain_text("1 paired decision")
+    expect(page.locator("#ab")).to_contain_text("not significant")
+    expect(page.locator('#ab [data-cell="agree"]')).not_to_be_empty()
 
     expect(page.locator("#latest tbody tr")).to_have_count(20)
     expect(page.locator("#latest tbody tr").first.locator("a").first).to_have_attribute("href", "/tickers/XSS")

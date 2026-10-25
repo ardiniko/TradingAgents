@@ -397,8 +397,8 @@ def test_forward_chips_only_when_settlements_exist(env):
 def test_history_list_links_to_runs_and_marks_shadow(env):
     client, ids, _, _ = env
     html = client.get("/tickers/NVDA/detail").text
-    assert html.count("data-decision=") == 4
-    assert "shadow" in html and 'href="/runs/' in html
+    assert html.count("data-decision=") == 3   # T5.7: shadow decisions are out of the main history
+    assert 'href="/runs/' in html
 
 
 def test_history_is_capped_with_a_link_to_all(tmp_path, monkeypatch):
