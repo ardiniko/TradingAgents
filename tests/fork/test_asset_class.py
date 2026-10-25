@@ -23,7 +23,6 @@ def _fresh_cache():
     ("QQQ", {"quoteType": "ETF", "exchange": "NMS"}, "us_etf"),
     ("AAPL", US_EQ, "us_equity"),
     ("BRK-B", {"quoteType": "EQUITY", "exchange": "NYQ"}, "us_equity"),
-    ("BRK-B", None, "us_equity"),             # a class-share dash is not a currency pair
     ("BTC-USD", None, "crypto"),
     ("ETH-USD", None, "crypto"),
     ("btcusd", None, "crypto"),               # normalised like the data path
@@ -46,6 +45,11 @@ def test_classify_table(symbol, info, expected):
     assert asset_class.classify(symbol, info=info) == expected
 
 
+def test_class_share_dash_is_not_a_currency_pair(monkeypatch):
+    monkeypatch.setattr(asset_class, "_lookup_info", lambda s: None)  # offline: no identity
+    assert asset_class.classify("BRK-B") == "unknown"  # never "crypto" (T2.8: no silent equity default)
+
+
 def test_suffix_wins_over_info():
     assert asset_class.classify("VOD.L", info=US_EQ) == "non_us_equity"
 
@@ -59,11 +63,11 @@ def test_lookup_result_is_cached_per_process(monkeypatch):
     assert calls == ["SPY"]
 
 
-def test_failed_lookup_defaults_and_is_not_cached(monkeypatch):
+def test_failed_lookup_is_unknown_and_is_not_cached(monkeypatch):
     answers = iter([None, ETF])
     monkeypatch.setattr(asset_class, "_lookup_info", lambda s: next(answers))
 
-    assert asset_class.classify("SPY") == "us_equity"
+    assert asset_class.classify("SPY") == "unknown"
     assert asset_class.classify("SPY") == "us_etf"
 
 

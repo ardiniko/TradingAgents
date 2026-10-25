@@ -27,12 +27,12 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import os
 import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import tomllib
 from collections.abc import Callable
@@ -43,17 +43,14 @@ from typing import Any
 from pydantic import BaseModel, ValidationError, field_validator
 
 from tradingagents.dataflows.symbols import crypto_base
+from tradingagents.fork import asset_class
 from tradingagents.fork.doctor import TESTED_GROK_VERSION
-from tradingagents.fork.lock import fork_home
+from tradingagents.fork.paths import fork_home
 from tradingagents.fork.providers.grok_build import isolate_env
 from tradingagents.fork.sentiment import apewisdom
-from tradingagents.fork.sentiment.x_grok import (
-    TIMEOUT,
-    VERSION_TIMEOUT,
-    build_argv,
-    parse_stream,
-    tools_unverified,
-)
+from tradingagents.fork.sentiment.x_grok import VERSION_TIMEOUT, run_cli
+
+logger = logging.getLogger(__name__)
 
 APE_W = 0.6
 X_W = 0.4
@@ -140,11 +137,11 @@ def fetch_ape(day: str) -> tuple[SourceResult, list[tuple[str, apewisdom.ApeEntr
     for flt, pages in APE_PAGES.items():
         try:
             for page in range(1, pages + 1):
-                entries, total = apewisdom._page(flt, page, day)
+                entries, total = apewisdom.fetch_page(flt, page, day)
                 rows.extend((flt, e) for e in entries)
                 if page >= total:
                     break
-        except apewisdom._Failure as f:
+        except apewisdom.ApeFailure as f:
             first_failure = first_failure or f.reason
         except Exception:  # noqa: BLE001 - the contract: never raise
             first_failure = first_failure or "error"
@@ -197,22 +194,6 @@ def _json_object(text: str) -> object:
     return json.loads(text[start : end + 1])
 
 
-class _Fail(Exception):
-    def __init__(self, category: str):
-        self.category = category
-
-
-def _classify(stderr: str, stdout: str) -> str:
-    blob = f"{stderr}\n{stdout}".lower()
-    if re.search(r"\b5\d\d\b|capacity|overloaded", blob):
-        return "provider_capacity"
-    if re.search(r"rate.?limit|\b429\b|too many requests|quota", blob):
-        return "rate_limited"
-    if re.search(r"not logged in|log in|login|unauthori[sz]ed|\b401\b|api_key", blob):
-        return "auth"
-    return "cli_error"
-
-
 def _grok_bin() -> str | None:
     return os.environ.get("GROK_BIN") or shutil.which("grok")
 
@@ -228,68 +209,12 @@ def _grok_version(grok_bin: str) -> str | None:
     return None
 
 
-def _run_grok(grok_bin: str, prompt: str):
-    failure: str | None = None
-    done = None
-    with (
-        tempfile.TemporaryDirectory(prefix="ta-grok-scan-cwd-") as cwd,
-        tempfile.TemporaryDirectory(prefix="ta-grok-scan-prompt-") as prompt_dir,
-    ):
-        prompt_path = os.path.join(prompt_dir, "prompt.txt")
-        Path(prompt_path).write_text(prompt, encoding="utf-8")
-        try:
-            done = subprocess.run(
-                build_argv(prompt_path, grok_bin), capture_output=True, text=True,
-                timeout=TIMEOUT, cwd=cwd, stdin=subprocess.DEVNULL, env=isolate_env(os.environ),
-            )
-        except subprocess.TimeoutExpired:
-            failure = "timeout"
-        except FileNotFoundError:
-            failure = "not_installed"
-        except OSError:
-            failure = "spawn_failed"
-    if failure:
-        raise _Fail(failure)
-    stderr, stdout = done.stderr or "", done.stdout or ""
-    if tools_unverified(stderr):  # fail closed even on exit 0 (MISTAKES #17)
-        raise _Fail("tools_unverified")
-    if done.returncode != 0:
-        raise _Fail(_classify(stderr, stdout))
-    parsed = parse_stream(stdout)
-    if parsed.error_text is not None:
-        raise _Fail(_classify("", parsed.error_text))
-    # parse_stream also trusts the `tool_call` event's toolName, which on real grok 1.0.70
-    # streams is a display title ("X search:"), so it would flag every real run. The tool
-    # that actually ran is `rawOutput.name` of the completed update (observed live
-    # 2026-10-25: x_keyword_search / x_semantic_search); a completed call without one fails closed.
-    parsed.x_tools, parsed.foreign_tools = completed_tools(stdout)
-    return parsed
-
-
-def completed_tools(raw: str) -> tuple[list[str], list[str]]:
-    """(X tools, other tools) from completed tool calls, by ``rawOutput.name`` only."""
-    x_names: set[str] = set()
-    other: set[str] = set()
-    for line in raw.splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(event, dict):
-            continue
-        if event.get("type") != "tool_call_update" or event.get("status") != "completed":
-            continue
-        out = event.get("rawOutput")
-        name = out.get("name") if isinstance(out, dict) else None
-        if isinstance(name, str) and name.startswith("x_"):
-            x_names.add(name)
-        else:
-            other.add(name if isinstance(name, str) and name else "unknown")
-    return sorted(x_names), sorted(other)
-
-
 def fetch_x_buzz(day: str) -> tuple[SourceResult, list[BuzzItem]]:
-    """One Grok call. Returns (status, items in buzz order). Never raises."""
+    """One Grok call. Returns (status, items in buzz order). Never raises.
+
+    Runs through ``x_grok.run_cli`` (same envelope, same ``completed_tool_names`` verdict);
+    ``usage`` holds the end-event token counts plus ``wall_ms``, as in the per-ticker fetch.
+    """
     started = time.monotonic()
 
     def done(result: SourceResult, items: list[BuzzItem] | None = None):
@@ -302,8 +227,11 @@ def fetch_x_buzz(day: str) -> tuple[SourceResult, list[BuzzItem]]:
             return done(SourceResult(status="unavailable", reason="not_installed"))
         if _grok_version(grok_bin) != TESTED_GROK_VERSION:
             return done(SourceResult(status="unavailable", reason="untested_cli_version"))
-        parsed = _run_grok(grok_bin, build_prompt(day))
-        usage = parsed.usage
+        run = run_cli(grok_bin, build_prompt(day), tag="scan")
+        parsed = run.parsed
+        usage = {**parsed.usage, "wall_ms": run.wall_ms}
+        if run.error is not None:
+            return done(SourceResult(status="unavailable", reason=run.error.category, usage=usage))
         if parsed.foreign_tools:  # the denylist leaked: do not trust this run
             return done(SourceResult(status="unavailable", reason="tools_unverified", usage=usage))
         if not parsed.x_tools:
@@ -319,8 +247,6 @@ def fetch_x_buzz(day: str) -> tuple[SourceResult, list[BuzzItem]]:
         if not items:
             return done(SourceResult(status="unavailable", reason="invalid_output", usage=usage))
         return done(SourceResult(status="ok", usage=usage), items)
-    except _Fail as exc:
-        return done(SourceResult(status="unavailable", reason=exc.category))
     except Exception:  # noqa: BLE001 - the contract: never raise into the caller
         return done(SourceResult(status="unavailable", reason="error"))
 
@@ -549,16 +475,41 @@ def run_analysis_subprocess(symbol: str, day: str, analysts: str) -> dict:
             "wall_ms": int((time.monotonic() - started) * 1000)}
 
 
+def _safe_class(classify: Callable[[str], str], symbol: str) -> str:
+    try:
+        return classify(symbol)
+    except Exception:  # noqa: BLE001 - an unresolvable class is "unknown", never a crash
+        return asset_class.UNKNOWN
+
+
 def analyze_top(
     scan: dict, k: int, *, watchlist: set[str] | None = None,
     runner: Callable[[str, str, str], dict] | None = None,
+    classifier: Callable[[str], str] | None = None,
 ) -> list[dict]:
-    """Sequential full analyses for the top ``k`` scan symbols that are not on the watchlist."""
+    """Sequential full analyses for the top ``k`` scan symbols that are not on the watchlist.
+
+    A symbol whose asset class is ``unknown`` (X-only tickers such as ZEC or HYPE that the
+    identity lookup cannot resolve) is not analysed: it is logged and recorded as
+    ``{"status": "skipped", "skipped": "unknown_asset_class"}`` and does not use up a slot.
+    Rows seen on ApeWisdom are listed tickers, so only X-only rows are classified.
+    """
     runner = runner or run_analysis_subprocess
+    classify = classifier or asset_class.classify
     skip = read_watchlist() if watchlist is None else {w.upper() for w in watchlist}
-    picked = [r["symbol"] for r in scan["rows"] if r["symbol"] not in skip][: max(k, 0)]
     results = []
-    for symbol in picked:
+    taken = 0
+    for row in scan["rows"]:
+        if taken >= max(k, 0):
+            break
+        symbol = row["symbol"]
+        if symbol in skip:
+            continue
+        if "apewisdom" not in row.get("sources", ()) and _safe_class(classify, symbol) == asset_class.UNKNOWN:
+            logger.info("scan: skipping %s (unknown asset class: no identity, not a known crypto base)", symbol)
+            results.append({"symbol": symbol, "status": "skipped", "skipped": "unknown_asset_class"})
+            continue
+        taken += 1
         try:
             results.append(runner(symbol, scan["date"], analysts_for(symbol)))
         except Exception:  # noqa: BLE001 - one failure never stops the rest
