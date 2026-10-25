@@ -2,10 +2,11 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 2 (sentiment) on `phase/2-sentiment` · Next: wave T2.1 + T2.2 + T2.4 + T2.6 (disjoint) · Blockers: none.
+- Phase: 2 (sentiment) on `phase/2-sentiment` · Next: wave T2.3 + T2.5 + T2.7 (disjoint) · Blockers: none. Factory check may falsely skip (MISTAKES #24): verify directly.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T2.1 merged: fetch_x_sentiment (denylist argv, version pin, X-ran check, look-ahead withheld, ok-only cache, render_for_prompt quoting). xAI capacity 500s made the allowlist re-probes inconclusive; a healthy fetch took 147 s using only x_* tools. A tools_unverified false positive (grok's open_page warning) was fixed offline, not yet live → T2.7. Grok still loads the ~/.claude settings permission rules + user agents in the fetch env (DECISIONS #43). Verified directly: 1766 passed, e2e 14, ruff clean → v0.2.4.
 - 2026-10-25 T2.4 merged: fork/asset_class.py (classify via suffix + resolve_instrument_identity; crypto → market/social/news; crypto benchmark BTC-USD via config benchmark_map). trading_graph.py: 2 hook lines + import. Verified directly: full 1729 passed, e2e 14 passed, ruff clean → v0.2.3. Factory has_code SIGPIPE bug logged (MISTAKES #24); the builder used a heredoc (3rd time, #22).
 - 2026-10-25 T2.2 merged: ApeWisdom client (crypto tickers use .X, 24h fields can be null), retail.collect + render_for_prompt (titles quoted as untrusted), cashtag/apewisdom_id mapping. All 3 retail parts are withheld for historical dates: StockTwits serves only its latest ~30 messages and Reddit RSS only t=week, so neither can be bounded. Full 1690 passed + e2e green → v0.2.2.
 - 2026-10-25 T2.6 merged: doctor grok probes use isolate_env; the fork chatgpt factory pins SDK max_retries=0 (upstream path factory.py:129-131 untouched). Full 1654 passed + e2e green → v0.2.1.
