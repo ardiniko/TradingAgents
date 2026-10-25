@@ -191,6 +191,19 @@ def _fork_versions() -> tuple[str | None, str]:
     return recorder._fork_version(), __version__
 
 
+def _run_settle(conn) -> bool:
+    """Forward-score past decisions first (T5.1). A failure only degrades the run; True = ok."""
+    try:
+        from tradingagents.fork import scoring
+
+        typer.echo("settle: " + scoring.settle(conn).render().splitlines()[0])
+        return True
+    except Exception:   # noqa: BLE001 - settling never aborts the daily run
+        logger.warning("daily: settle failed")
+        typer.echo("settle: failed")
+        return False
+
+
 def _execute(opts: Options, plan: Plan, snap, wl: watchlist.Watchlist, runner: Callable[..., dict]) -> int:
     echo = typer.echo
     conn = store.connect()
@@ -203,6 +216,7 @@ def _execute(opts: Options, plan: Plan, snap, wl: watchlist.Watchlist, runner: C
     final = "failed"
     notes: dict = {}
     try:
+        settle_ok = _run_settle(conn)
         if not opts.no_scan:
             try:
                 scan_result = scan.run_scan(top=SCAN_TOP)
@@ -237,8 +251,9 @@ def _execute(opts: Options, plan: Plan, snap, wl: watchlist.Watchlist, runner: C
             outcomes += [o for o in extra if o.get("status") != "skipped"]
 
         grok_down = _grok_down(snap, scan_result)
-        final = run_status(outcomes, grok_down, scan_state == "failed")
+        final = run_status(outcomes, grok_down, scan_state == "failed" or not settle_ok)
         notes = {"date": day, "profile": opts.profile, "scan": scan_state, "grok_down": grok_down,
+                 "settle": "ok" if settle_ok else "failed",
                  "tickers": [{k: o[k] for k in ("symbol", "source", "status", "returncode", "wall_ms")}
                              for o in outcomes]}
         try:

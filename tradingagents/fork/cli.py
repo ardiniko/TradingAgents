@@ -79,10 +79,37 @@ def daily(
     raise typer.Exit(code=code)
 
 
+def settle(
+    as_of: Annotated[str | None, typer.Option("--as-of", help="Score as of this date, YYYY-MM-DD (default: today, NY)")]
+    = None,
+    horizons: Annotated[str, typer.Option("--horizons", help="Trading-day horizons, comma separated")] = "1,5,20",
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Compute and print, write nothing")] = False,
+):
+    """Score past decisions against forward returns vs their benchmark (append-only, idempotent)."""
+    from datetime import date
+
+    from tradingagents.fork import scoring, store
+
+    try:
+        day = date.fromisoformat(as_of) if as_of else None
+        hs = tuple(int(h) for h in horizons.split(",") if h.strip())
+        if not hs or any(h <= 0 for h in hs):
+            raise ValueError("horizons")
+    except ValueError:
+        typer.echo("invalid --as-of (YYYY-MM-DD) or --horizons (positive integers, comma separated)", err=True)
+        raise typer.Exit(code=2) from None
+    conn = store.connect()
+    try:
+        typer.echo(scoring.settle(conn, as_of=day, horizons=hs, dry_run=dry_run).render())
+    finally:
+        conn.close()
+
+
 def register(app: typer.Typer) -> None:
     from tradingagents.fork.dashboard import cli as dashboard_cli
 
     app.command()(doctor)
     app.command()(scan)
     app.command()(daily)
+    app.command()(settle)
     dashboard_cli.register(app)
