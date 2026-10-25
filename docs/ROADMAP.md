@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 9% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
+Overall: 13% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -19,7 +19,7 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
   - Accept: `uv run pytest -m e2e` runs the real CLI entry (`tradingagents --ticker AAPL --date 2026-10-01 --save --no-show`) through the full upstream graph. It uses a scripted tool-calling fake chat model and recorded vendor fixtures under `tests/e2e/fixtures/`, and opens no sockets (the existing `_no_network` fixture stays active).
   - Accept: it asserts the report tree, `complete_report.html` and a parsed final rating exist under a tmp results dir.
   - Accept: an `e2e` marker is registered. The default run excludes it (`-m "not integration and not e2e"`). The e2e run takes < 60s.
-- [~] T0.3 Subscription probe script + recorded numbers · slice C · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py, docs/probes/** · deps: — · ETA 45m · attempts 0
+- [x] T0.3 Subscription probe script + recorded numbers · slice C · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py, docs/probes/** · deps: — · ETA 45m · attempts 0
   - Accept: `uv run python scripts/probe_subscriptions.py` (no flag) prints the planned argv only. Its JSON parsers for `claude -p` and `grok -p` output are unit-tested on recorded samples.
   - Accept: `--live` makes ≤6 cheap calls:
     - isolated `claude -p` with haiku, plain and with `--json-schema`;
@@ -82,7 +82,13 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
 Milestone: the sentiment analyst sees Grok X sentiment plus free retail data, degrades cleanly, respects look-ahead, picks analysts per asset class, and the `scan` command works.
 Gate: full + e2e green · tester runs `scan` + one live analysis and checks the report sections · advisor sign-off → tag v0.3.0
 - [ ] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
-  - Accept: `fetch_x_sentiment(symbol, trade_date)` calls `grok -p` with the X-tool allowlist from docs/probes and a JSON schema:
+  - Accept: the argv is `grok -p --output-format streaming-json --max-turns 6 --disallowed-tools <every non-X tool>`, with the default permission mode and an empty temp cwd (MISTAKES #13, #14, #17).
+    - The denylist covers both `run_terminal_cmd` and `run_terminal_command`, plus write, search_replace, read_file, list_dir, grep, glob, web_search, web_fetch, open_page*, Agent/spawn_subagent, scheduler_*, workflow, monitor, use_tool, search_tool, image_* and *_to_video.
+    - A unit test asserts the exact argv. Stderr containing "names no tool" → `ProviderError` (fail closed).
+    - An `-m integration` test checks the live tool list under this argv contains no shell or file tool.
+    - X ran only if the stream shows a completed `x_*` tool call. Otherwise the result is `unavailable: x_not_run`.
+    - Timeout 300s. Budget ≈50s and ≈38k Grok tokens per fetch, at most one fetch per (symbol, date).
+  - Accept: `fetch_x_sentiment(symbol, trade_date)` calls Grok with that argv and a JSON schema:
     - `score` −1..1, `post_volume_trend`, `themes[]`;
     - `notable_posts[{url, author, ts, text≤280}]`;
     - `warnings[]` (pump/bot/coordinated).
