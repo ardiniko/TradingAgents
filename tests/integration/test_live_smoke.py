@@ -27,7 +27,7 @@ TICKER = "NVDA"
 TRADE_DATE = "2026-10-23"
 ANALYSTS = "market,sentiment,news,fundamentals"
 RUN_TIMEOUT = 60 * 60
-PROBE = REPO / "docs" / "probes" / "2026-10-25-smoke.md"
+PROBE = REPO / "docs" / "probes" / "2026-10-25-smoke-verified.md"
 RATINGS = ("Buy", "Overweight", "Hold", "Underweight", "Sell")
 ERROR_NAMES = ("ProviderAuthError", "ProviderRateLimited", "ProviderError", "RoleCapabilityError",
                "ChatGPTAuthError", "ChatGPTUnreachable", "TimeoutExpired", "ValidationError",
