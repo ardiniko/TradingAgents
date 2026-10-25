@@ -39,7 +39,7 @@ def conn():
 def decide(conn, ticker, rating, asset_class):
     run = store.start_run(conn, "analysis", "cli")
     return store.add_decision(conn, run_id=run, ticker=ticker, trade_date=TRADE.isoformat(), rating=rating,
-                              asset_class=asset_class)
+                              asset_class=asset_class, decided_at=f"{TRADE - timedelta(days=1)}T12:00:00")
 
 
 def rows(conn):

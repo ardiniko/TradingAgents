@@ -1,6 +1,6 @@
 """Forward scoring: horizons, point-in-time prices, hit rules, idempotence, CLI, daily hook (T5.1). Offline."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from typer.testing import CliRunner
@@ -45,8 +45,10 @@ def conn():
 
 def decide(conn, ticker="AAA", rating="Buy", trade=TRADE, asset_class="us_equity", shadow=False):
     run = store.start_run(conn, "analysis", "cli")
+    # decided the evening before trade_date, so the entry close (first close after) is trade_date's own
+    decided_at = f"{trade - timedelta(days=1)}T12:00:00"
     return store.add_decision(conn, run_id=run, ticker=ticker, trade_date=trade.isoformat(), rating=rating,
-                              asset_class=asset_class, shadow=shadow)
+                              asset_class=asset_class, shadow=shadow, decided_at=decided_at)
 
 
 def rows(conn):
@@ -100,7 +102,9 @@ def test_settles_due_horizons_only_with_correct_numbers(conn):
 
 def test_horizon_date_itself_is_not_yet_settled(conn):
     decide(conn)
-    scoring.settle(conn, as_of=date(2026, 10, 6), price_fn=price_fn_for(table()))   # horizon day == as_of
+    # horizon day == as_of and the 16:00 NY close has not happened yet (10:00 NY)
+    scoring.settle(conn, as_of=date(2026, 10, 6), price_fn=price_fn_for(table()),
+                   now=datetime(2026, 10, 6, 14, 0, tzinfo=UTC))
     assert rows(conn) == []
     scoring.settle(conn, as_of=date(2026, 10, 7), price_fn=price_fn_for(table()))
     assert [r["horizon_days"] for r in rows(conn)] == [1]
@@ -179,7 +183,7 @@ def test_missing_prices_skip_with_reason_and_never_crash(conn):
     t = table()
     t["THIN"] = {date(2026, 9, 1): 10.0}   # nothing near the dates
     res = scoring.settle(conn, as_of=date(2026, 10, 7), horizons=(1,), price_fn=price_fn_for(t))
-    assert res.skipped["price_error"] == 1 and res.skipped["no_price"] == 1
+    assert res.skipped["price_error"] == 1 and res.skipped["no_exact_price"] == 1
     assert res.settled[1] == 1
     t2 = table()
     del t2["SPY"]
@@ -192,7 +196,7 @@ def test_no_progress_between_decision_and_horizon_is_no_price(conn):
     t = table()
     t["AAA"] = {d: v for d, v in t["AAA"].items() if d <= TRADE}   # data stops at the decision date
     res = scoring.settle(conn, as_of=AS_OF, horizons=(1,), price_fn=price_fn_for(t))
-    assert res.skipped["no_price"] == 1 and rows(conn) == []
+    assert res.skipped["no_exact_price"] == 1 and rows(conn) == []
 
 
 def test_dry_run_writes_nothing(conn):
