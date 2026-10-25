@@ -164,6 +164,10 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: `lock.fork_home()` and `x_grok.fork_home()` become one shared helper (e.g. `tradingagents/fork/paths.py`, owned here). The scan no longer imports private `apewisdom._page`/`_Failure`; apewisdom exposes public equivalents and keeps aliases.
   - Accept: `asset_class.classify()` returns `unknown` for a symbol the lookup can't resolve and that isn't a known crypto base (e.g. X-only tickers like ZEC, HYPE). `scan --analyze-top` skips `unknown` symbols with a logged note. Tests cover it.
   - Accept: the X-buzz call records usage/wall_ms the same way the X fetch does (≈207 s, ≈153k tokens measured live, DECISIONS #44).
+- [~] T2.9 Gate-2 fix: complete usage accounting (X fetch + structured retries) · slice A · owns: tradingagents/fork/usage.py, tradingagents/fork/sentiment/collect.py (additive), tradingagents/fork/fallback.py (additive), tests/fork/test_usage_complete.py · deps: T2.3 · ETA 45m · attempts 0 · (branch phase/2-sentiment)
+  - Accept: fork_usage.json (and so role_calls) gets an `x_fetch` entry (provider grok_build, model, calls 1, tokens from the X fetch usage, wall_ms, status) on every run where the sentiment node tried an X fetch, including unavailable/rejected ones. Withheld or skipped fetches are not counted.
+  - Accept: every underlying model call is counted, including upstream's structured-output timeout plus free-text retry (`agents/structured.py` fallback) and any LangChain-internal retry. A role's `calls` equals the number of provider invocations; tested with a fake model that fails structured once and succeeds on free text (2 calls).
+  - Accept: totals include x_fetch. Existing usage tests stay green.
 
 ## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: active (stacked on phase/2-sentiment while gate 2 runs)
 Milestone: the weekday timer runs the scan + watchlist, records every decision, and writes a digest. Lean profile measured.
