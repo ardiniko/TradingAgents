@@ -24,6 +24,13 @@ LIVE_PROMPT = "Reply with the single word OK."
 # OPENAI_API_KEY: warn only; the chatgpt provider passes its own OAuth token explicitly.
 WATCHED_VARS = ("XAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
                 "ANTHROPIC_BASE_URL", "OPENAI_API_KEY")
+# CLI versions the providers were tested against (T2.1 shares these).
+TESTED_CLAUDE_VERSION = "2.1.310"
+TESTED_GROK_VERSION = "1.0.70"
+# `claude auth status --json` on the owner's subscription login, observed 2026-10-25:
+# authMethod "claude.ai", apiProvider "firstParty". `subscriptionType` is unreliable: never used.
+SUBSCRIPTION_AUTH_METHODS = frozenset({"claude.ai"})
+SUBSCRIPTION_API_PROVIDER = "firstParty"
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
 
 # runner(argv, timeout) -> (returncode, stdout, stderr)
@@ -114,6 +121,10 @@ def probe_claude(runner: Runner | None = None, which: Callable[[str], str | None
         status.logged_in = data["loggedIn"] is True
         if not status.logged_in:
             status.error_category = "not_logged_in"
+        elif (data.get("apiProvider") != SUBSCRIPTION_API_PROVIDER
+              or data.get("authMethod") not in SUBSCRIPTION_AUTH_METHODS):
+            status.logged_in = False
+            status.error_category = "not_subscription"
     else:
         status.error_category = "not_logged_in" if rc != 0 else "unparseable"
     return status
@@ -198,22 +209,18 @@ def live_checks(statuses: dict[str, Status], runner: Runner | None = None,
                 calls: Mapping[str, Callable[[], None]] | None = None) -> None:
     """One cheap call per logged-in provider; sets ``Status.live`` and never leaks error text."""
     calls = dict(calls or {})
-    from tradingagents.fork.roles import DEFAULT_ROLE_MAP
+    from tradingagents.fork.roles import DEFAULT_ROLE_MAP, GROK_MODEL
 
-    runner = runner or env_runner("grok")
     calls.setdefault("chatgpt", _registry_live("chatgpt", DEFAULT_ROLE_MAP["market_analyst"].model))
     calls.setdefault("claude", _registry_live("claude_code", "haiku"))
+    calls.setdefault("grok", _registry_live("grok_build", GROK_MODEL))   # the app's real argv
     for name, status in statuses.items():
         if not status.logged_in:
             status.live = "skipped: not logged in"
             continue
         try:
-            if name == "grok":
-                rc, _, _ = runner([status.cli_path, "-p", LIVE_PROMPT, "--tools", ""], LIVE_TIMEOUT)
-                status.live = "ok" if rc == 0 else "failed"
-            else:
-                calls[name]()
-                status.live = "ok"
+            calls[name]()
+            status.live = "ok"
         except NotImplementedError:
             status.live = "skipped: client not installed"
         except Exception as exc:   # category only; never the message
@@ -222,6 +229,14 @@ def live_checks(statuses: dict[str, Status], runner: Runner | None = None,
 
 
 # --- report --------------------------------------------------------------------------
+
+def version_warnings(statuses: Mapping[str, Status]) -> list[dict]:
+    """Name and found version (never other text) of CLIs that differ from the tested version."""
+    tested = {"claude": TESTED_CLAUDE_VERSION, "grok": TESTED_GROK_VERSION}
+    return [{"category": "untested_cli_version", "name": name, "version": status.version or "unknown"}
+            for name, want in tested.items()
+            if (status := statuses.get(name)) and status.cli_path and status.version != want]
+
 
 def is_ok(status: Status) -> bool:
     return status.logged_in and status.error_category is None and status.live != "failed"
@@ -239,7 +254,7 @@ def collect(live: bool = False, runner: Runner | None = None,
     if live:
         live_checks(statuses, runner, live_calls)
     report = {"subscriptions": {}, "ok": all(is_ok(s) for s in statuses.values()),
-              "warnings": api_key_warnings(environ)}
+              "warnings": api_key_warnings(environ) + version_warnings(statuses)}
     for name, status in statuses.items():
         row = asdict(status)
         if not live:
@@ -263,6 +278,9 @@ def render(report: dict) -> str:
         if row.get("live"):
             lines.append(f"  live: {row['live']}")
     for warning in report.get("warnings", []):
+        if warning["category"] == "untested_cli_version":
+            lines.append(f"warning: untested_cli_version: {warning['name']} {warning['version']}")
+            continue
         lines.append(f"warning: {warning['category']}: {', '.join(warning['names'])} set in the "
                      "environment (ignored by the CLI providers; unset it)")
     lines.append("overall: " + ("OK" if report["ok"] else "PROBLEMS"))
