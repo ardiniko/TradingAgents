@@ -8,9 +8,24 @@ also turns X search off, MISTAKES #13), the permission mode stays at its default
 
 Errors carry a return code and a fixed category only, never CLI stdout/stderr
 (MISTAKES #19). Stderr that says a ``--tools`` entry "names no tool" fails closed
-(MISTAKES #17).
+(MISTAKES #17). Typed errors are raised outside any ``except`` block so neither
+``__cause__`` nor ``__context__`` can hold CLI text.
+
+User-level config probe (grok 1.0.70, ``grok inspect`` from an empty temp dir, no model
+calls). Headless grok still discovers: ``$GROK_HOME/config.toml``; global ``~/.claude/CLAUDE.md``
+and Claude/Cursor skills, rules, agents, MCP (``~/.claude.json``) and hooks
+(``~/.claude/settings.json``); cross-session memory; user plugins (and their hooks and skills)
+and ``$GROK_HOME`` rules/skills/agents. ``isolate_env`` turns off memory (``GROK_MEMORY=0``)
+and every ``GROK_{CLAUDE,CURSOR}_{AGENTS,HOOKS,MCPS,RULES,SKILLS}_ENABLED=0`` scan, which
+``grok inspect`` confirms as ``[disabled]``/``OFF (env)``, with ``GROK_HOME`` and so
+``auth.json`` left alone. Residual risk, no switch found: user-installed plugins (their
+hooks and skills), ``$GROK_HOME/config.toml`` itself and native ``$GROK_HOME`` rules/skills/
+agents/MCP still load. The tool list is empty (``--tools ""``), which bounds what they can do,
+but a plugin session_start hook could still run a command. Pointing ``GROK_HOME`` elsewhere
+would drop the login, so it is not used.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -53,12 +68,29 @@ _AUTH = re.compile(
 
 
 # Even an EMPTY XAI_API_KEY switches grok from the grok.com subscription to API-key mode.
-API_VARS = ("XAI_API_KEY",)
+# Every XAI_* var is dropped (key, base URL, ...), by prefix.
+API_PREFIX = "XAI_"
+
+# Env switches that stop grok scanning foreign/user-level config (probed with `grok inspect`).
+# GROK_HOME is untouched so auth.json (the grok.com login) stays reachable.
+ISOLATION_ENV = {
+    "GROK_MEMORY": "0",
+    **{
+        f"GROK_{vendor}_{kind}_ENABLED": "0"
+        for vendor in ("CLAUDE", "CURSOR")
+        for kind in ("AGENTS", "HOOKS", "MCPS", "RULES", "SKILLS")
+    },
+}
 
 
 def scrub_env(env: Mapping[str, str]) -> dict[str, str]:
-    """A copy of ``env`` without API-billing vars (HOME, PATH, GROK_HOME kept). Never logged."""
-    return {k: v for k, v in env.items() if k not in API_VARS}
+    """A copy of ``env`` without XAI_* API-billing vars (HOME, PATH, GROK_HOME kept). Never logged."""
+    return {k: v for k, v in env.items() if not k.startswith(API_PREFIX)}
+
+
+def isolate_env(env: Mapping[str, str]) -> dict[str, str]:
+    """``scrub_env`` plus the switches that turn off memory and Claude/Cursor config scanning."""
+    return {**scrub_env(env), **ISOLATION_ENV}
 
 
 def _text(content: Any) -> str:
@@ -176,6 +208,8 @@ class ChatGrokBuild(BaseChatModel):
             prompt_path = os.path.join(prompt_dir, "prompt.txt")
             with open(prompt_path, "w", encoding="utf-8") as fh:
                 fh.write(prompt)
+            failure: ProviderError | None = None
+            done = None
             try:
                 done = subprocess.run(
                     self.build_argv(prompt_path, schema),
@@ -184,23 +218,25 @@ class ChatGrokBuild(BaseChatModel):
                     timeout=self.timeout,
                     cwd=cwd,
                     stdin=subprocess.DEVNULL,
-                    env=scrub_env(os.environ),
+                    env=isolate_env(os.environ),
                 )
             except subprocess.TimeoutExpired:
-                raise ProviderError("timeout") from None
+                failure = ProviderError("timeout")
             except FileNotFoundError:
-                raise ProviderError("not_installed") from None
+                failure = ProviderError("not_installed")
             except OSError:
-                raise ProviderError("spawn_failed") from None
+                failure = ProviderError("spawn_failed")
+        # Typed errors are raised outside any except block so __context__ stays empty.
+        if failure is not None:
+            raise failure
         stderr, stdout = done.stderr or "", done.stdout or ""
         if _NO_TOOL.search(stderr):  # fail closed even on exit 0 (MISTAKES #17)
             raise ProviderError("tools_unverified", done.returncode)
         if done.returncode != 0:
             raise _classify(done.returncode, stderr, stdout)
-        try:
+        reply = None
+        with contextlib.suppress(ValueError):
             reply = json.loads(stdout)
-        except ValueError:
-            raise ProviderError("bad_output", done.returncode) from None
         if not isinstance(reply, dict):
             raise ProviderError("bad_output", done.returncode)
         if reply.get("error") or reply.get("is_error"):
@@ -250,7 +286,8 @@ class ChatGrokBuild(BaseChatModel):
                 try:
                     return schema.model_validate(out)
                 except ValueError:
-                    raise ProviderError("invalid_output", 0) from None
+                    pass
+                raise ProviderError("invalid_output", 0)
             return out
 
         return RunnableLambda(call)

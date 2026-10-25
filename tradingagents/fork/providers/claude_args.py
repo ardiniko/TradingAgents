@@ -63,18 +63,24 @@ class ForkChatClaudeCode(ChatClaudeCode):
     """``ChatClaudeCode`` whose failures are typed and free of raw CLI text."""
 
     def _run(self, system: str, prompt: str, schema: dict | None) -> dict:
+        # The typed error is raised after the try block, so no raw CLI text stays reachable
+        # through __context__ (``from None`` only hides it from the traceback).
+        failure: ProviderError
         try:
             return super()._run(system, prompt, schema)
         except subprocess.TimeoutExpired:
-            raise ProviderError("timeout") from None
-        except OSError:
-            raise ProviderAuthError("claude CLI not found") from None
+            failure = ProviderError("timeout")
+        except FileNotFoundError:
+            failure = ProviderAuthError("not_installed")
+            # Keep the established fixed message (test_claude_isolation matches it).
+            failure.args = ("not_installed: claude CLI not found",)
+        except OSError:  # E2BIG, PermissionError, ...: a spawn problem, not a fallback case
+            failure = ProviderError("spawn_failed")
         except RuntimeError as exc:
             text = str(exc)
             match = _EXIT.search(text)
-            rc = int(match.group(1)) if match else None
-            kind = classify(text)
-            raise kind(returncode=rc) from None
+            failure = classify(text)(returncode=int(match.group(1)) if match else None)
+        raise failure
 
 
 class ForkClaudeCodeClient(ClaudeCodeClient):
@@ -91,7 +97,7 @@ class ForkClaudeCodeClient(ClaudeCodeClient):
             "extra_args": list(EXTRA_ARGS),
             "env": scrub_env(os.environ),
         }
-        for key in ("effort", "timeout", "max_retries"):
+        for key in ("effort", "timeout"):  # max_retries is never passed through: always 0
             if self.kwargs.get(key) is not None:
                 kwargs[key] = self.kwargs[key]
         return ForkChatClaudeCode(**kwargs)
