@@ -4,6 +4,7 @@ Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this for
 
 ## [Unreleased]
 - T5.9 Non-US benchmark entry close searched forward from the own entry bar, never a pre-entry bar (v0.6.1)
+- T4.14 Jobs are claimed with pid NULL and get the child's pid after spawn; recovery spares NULL-pid rows younger than 10 min (v0.6.2)
 
 ## [0.6.0] - 2026-10-25 · Phase 5: Forward scoring, A/B & upstream sync (gate passed; no code change vs 0.5.0)
 
