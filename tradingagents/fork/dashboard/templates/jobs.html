@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Jobs{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/jobs.css">{% endblock %}
+{% block content %}
+{% import "_components.html" as c %}
+<div class="jb-head">
+  <h1 class="jb-title">Jobs</h1>
+  <p class="jb-lede">Start a run from the browser. One job runs at a time, and it waits while the daily timer or a terminal run holds the run lock.</p>
+</div>
+
+{% if notice %}{{ c.notice(notice[1], notice[0]) }}{% endif %}
+
+<div class="jb-layout">
+  <section class="card jb-form-card" aria-label="Add a job">
+    <header class="card-head"><h2 class="card-title">Add a job</h2></header>
+    <form class="jb-form" id="job-form" method="post" action="/jobs">
+      <fieldset class="jb-kinds">
+        <legend class="jb-legend">What to run</legend>
+        {% set blurbs = {"analysis": "One ticker on one date: the full research pass.",
+                         "scan": "What Reddit and X are talking about, ranked.",
+                         "daily": "The whole watchlist, the way the timer does it."} %}
+        {% for k in kinds %}
+        <label class="jb-kind" for="kind-{{ k }}">
+          <input type="radio" name="kind" id="kind-{{ k }}" value="{{ k }}"{% if form.kind == k %} checked{% endif %}>
+          <span class="jb-kind-body">
+            <span class="jb-kind-name">{{ kind_labels[k] }}</span>
+            <span class="jb-kind-hint">{{ blurbs[k] }}</span>
+          </span>
+        </label>
+        {% endfor %}
+      </fieldset>
+
+      <div class="jb-analysis">
+        <label class="jb-field" for="job-ticker">
+          <span>Ticker</span>
+          <input class="jb-input num" id="job-ticker" name="ticker" type="text" value="{{ form.ticker }}" maxlength="15"
+                 autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NVDA"
+                 pattern="[A-Za-z0-9.^=\-]{1,15}"{% if error_field == "ticker" %} aria-invalid="true"{% endif %}>
+        </label>
+        <label class="jb-field" for="job-date">
+          <span>Trade date <span class="dim">(New York)</span></span>
+          <input class="jb-input num" id="job-date" name="date" type="date" value="{{ form.date }}" max="{{ today }}"
+                 {%- if error_field == "date" %} aria-invalid="true"{% endif %}>
+        </label>
+        <p class="jb-note">The date starts at the last market session. Past dates replay with historical data only.</p>
+      </div>
+
+      <div class="jb-actions">
+        <button class="btn btn-primary" id="job-submit" type="submit">Add to queue</button>
+        <span class="jb-limits dim">One job every 5 s, at most 20 waiting.</span>
+      </div>
+    </form>
+  </section>
+
+  <div class="jb-main">
+{% block panel %}
+{% import "_components.html" as c %}
+{% import "_jobs_macros.html" as jm %}
+<div id="jobs-live" class="jb-live" data-active="{{ 'yes' if j.active else 'no' }}"
+     {%- if j.active %} hx-get="/jobs/panel" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% call c.card("Queue", meta=(j.n_queued ~ " waiting") if j.n_queued else none, id="queue", flush=true) %}
+  {% if j.rows %}
+  {% call c.table(["Job", "Status", "Kind", "Options", "Created", "Started", "Finished", "Run", ""], label="Job queue") %}
+    {% for r in j.rows %}
+    <tr data-job="{{ r.id }}" data-status="{{ r.status }}">
+      <td class="num"><a href="/jobs/{{ r.id }}">#{{ r.id }}</a></td>
+      <td>{{ jm.status(r) }}{% if r.error %}<span class="jb-why dim">{{ r.error }}</span>{% endif %}</td>
+      <td>{{ r.label }}</td>
+      <td class="num">{{ r.params }}</td>
+      <td class="num" title="{{ r.created | stamp }} UTC">{{ r.created | stamp }}</td>
+      <td class="num">{% if r.started %}<span title="{{ r.started | stamp }} UTC">{{ r.started | stamp }}</span>{% else %}<span class="dim">-</span>{% endif %}</td>
+      <td class="num">{% if r.finished %}<span title="{{ r.finished | stamp }} UTC">{{ r.finished | stamp }}</span>{% else %}<span class="dim">-</span>{% endif %}</td>
+      <td class="num">{% if r.run_id %}<a href="/runs/{{ r.run_id }}">run #{{ r.run_id }}</a>{% else %}<span class="dim">-</span>{% endif %}</td>
+      <td class="r">{% if r.cancellable %}{{ jm.cancel(r) }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  {% endcall %}
+  {% if j.lock_note %}
+  <p class="jb-wait" id="lock-note">Waiting for the run lock. While the timer or another run holds it, the worker checks again every 30 s.</p>
+  {% endif %}
+  {% else %}
+  {{ c.empty("Nothing queued", "Pick what to run on the left and add it. Finished jobs stay here with their logs.") }}
+  {% endif %}
+  {% endcall %}
+
+  {{ jm.log_card(j.tail) }}
+</div>
+{% endblock %}
+  </div>
+</div>
+{% endblock %}

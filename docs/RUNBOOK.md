@@ -50,14 +50,16 @@ The timer fires Mon–Fri 08:00 America/New_York (`Persistent=true` catches up a
 - **Worktrees**: `git worktree list`; remove merged ones with `git worktree remove <path>`.
 - **Roll back a release**: `git checkout v0.N.0` (fork tags), then `uv sync`.
 
-## Upstream sync (from T5.4; until then by hand)
+## Upstream sync
 ```
-git fetch upstream --no-tags
-git switch -c sync/upstream-$(date +%F) develop
-git merge upstream/main          # conflicts expected only at the seams listed in ARCHITECTURE
-uv sync && factory check full && factory check e2e
+scripts/sync-upstream.sh --dry-run     # show the plan
+scripts/sync-upstream.sh               # fetch upstream (--no-tags), branch sync/upstream-<date> from develop, merge, run checks
 ```
-Never fetch upstream tags. Never merge upstream straight into main.
+- Exit 0 = merged and all checks PASS: review, then merge the sync branch into develop with `--no-ff`.
+- Exit 1 = merged but checks FAIL; fix on the sync branch.
+- Exit 2 = conflicts. The script lists each file as `[seam]`, an expected fork seam (ARCHITECTURE), or `[UNEXPECTED]`, and leaves the merge in progress for you.
+- The script never pushes, never touches main, never fetches tags, never deletes branches. It refuses a dirty tree or an existing sync branch.
+- Manual equivalent: `git fetch upstream --no-tags && git switch -c sync/upstream-$(date +%F) develop && git merge --no-ff upstream/main && uv sync && uv run pytest -q && uv run pytest -m e2e -q && uv run ruff check .`
 
 ## Unattended runs
 - `factory preflight` → `factory overnight` (inhibits sleep, starts `/loop /build-next` in a background session).

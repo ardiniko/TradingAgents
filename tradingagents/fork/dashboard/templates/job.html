@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Job #{{ job.id }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/jobs.css">{% endblock %}
+{% block content %}
+{% import "_components.html" as c %}
+{% import "_jobs_macros.html" as jm %}
+<p class="jb-back"><a href="/jobs">Back to jobs</a></p>
+
+{% if notice %}{{ c.notice(notice[1], notice[0]) }}{% endif %}
+
+<section class="strip jb-strip tone-{{ job.tone }}" aria-label="Job summary">
+  <div class="jb-strip-id">
+    <h1 class="jb-title num">Job #{{ job.id }}</h1>
+    {{ jm.status(job) }}
+  </div>
+  <dl class="strip-facts">
+    <div class="fact"><dt>Kind</dt><dd>{{ job.label }}</dd></div>
+    <div class="fact"><dt>Options</dt><dd class="num">{{ job.params }}</dd></div>
+    <div class="fact"><dt>Created</dt><dd class="num">{{ job.created | stamp }} UTC</dd></div>
+    <div class="fact"><dt>Started</dt><dd class="num">{% if job.started %}{{ job.started | stamp }} UTC{% else %}<span class="dim">not yet</span>{% endif %}</dd></div>
+    <div class="fact"><dt>Took</dt><dd class="num">{% if job.finished %}{{ job.started | duration(job.finished) }}{% else %}<span class="dim">-</span>{% endif %}</dd></div>
+    <div class="fact"><dt>Run</dt><dd class="num">{% if job.run_id %}<a href="/runs/{{ job.run_id }}">run #{{ job.run_id }}</a>{% else %}<span class="dim">none recorded</span>{% endif %}</dd></div>
+  </dl>
+  {% if job.error %}<p class="strip-note tone-neg">Ended with: {{ job.error }}.</p>{% endif %}
+  {% if job.cancellable %}<div class="jb-strip-actions">{{ jm.cancel(job, "detail") }}</div>{% endif %}
+</section>
+
+{% block tail %}
+{% import "_jobs_macros.html" as jm %}
+{{ jm.log_card(tail, true) }}
+{% endblock %}
+{% endblock %}

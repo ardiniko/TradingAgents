@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 
 from tradingagents.fork import lock, scan
 from tradingagents.fork.doctor import TESTED_GROK_VERSION
-from tradingagents.fork.sentiment import apewisdom
+from tradingagents.fork.sentiment import apewisdom, x_grok
 
 FIX = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 10, 25, 14, 7, 33)
@@ -45,6 +45,8 @@ def grok(monkeypatch, tmp_path):
     monkeypatch.setenv("TRADINGAGENTS_FORK_HOME", str(home))
     monkeypatch.setenv("FAKE_CLI_LOG", str(log))
     monkeypatch.setenv("FAKE_CLI_VERSION", TESTED_GROK_VERSION)
+    # T2.12: scan shares x_grok's inode-keyed version cache; the shared fake binary is one key.
+    monkeypatch.setattr(x_grok, "_VERSION_CACHE", {})
 
     def use(script="scan_grok_ok", version=None):
         monkeypatch.setenv("FAKE_CLI_SCRIPT", str(FIX / f"{script}.json") if script.startswith("scan_") else script)

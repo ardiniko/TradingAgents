@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% import "_runs_macros.html" as rm %}
+{% block title %}{{ symbol }} detail{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/css/runs.css">
+<link rel="stylesheet" href="/static/css/ticker_detail.css">
+<script src="/static/vendor/lightweight-charts.standalone.production.js" defer></script>
+<script src="/static/js/ticker.js" defer></script>
+{% endblock %}
+{% block content %}
+
+{# ---- header -------------------------------------------------------------------------------- #}
+<section class="strip rn-head tone-{{ latest.tone if latest else 'mute' }}" id="td-head" aria-label="{{ symbol }} summary">
+  <div class="rn-head-id">
+    <h1 class="rn-title num">{{ symbol }}</h1>
+    {% if latest %}{{ c.rating(latest.rating) }}{% else %}{{ c.badge("no decisions", "mute") }}{% endif %}
+  </div>
+  <dl class="strip-facts">
+    <div class="fact td-close"><dt>Last close</dt><dd class="num" id="td-last-close">{{ price.close if price else "unavailable" }}</dd></div>
+    <div class="fact tone-{{ price.tone if price else 'mute' }}"><dt>Change</dt><dd class="num td-change" id="td-change">{{ (price.change if price and price.change else "-") }}</dd></div>
+    <div class="fact"><dt>As of</dt><dd class="num">{{ price.as_of if price else "-" }}</dd></div>
+    <div class="fact"><dt>Asset class</dt><dd class="num">{{ asset_class or "unknown" }}</dd></div>
+    <div class="fact"><dt>Latest decision</dt><dd class="num">{{ latest.trade_date if latest else "never" }}</dd></div>
+  </dl>
+  <a class="btn" href="/tickers/{{ symbol | urlencode }}">Decision history</a>
+</section>
+<p class="rn-back"><a href="/">Overview</a></p>
+
+{# ---- chart and latest decision --------------------------------------------------------------- #}
+<div class="td-grid">
+  {% call c.card("Price and decisions", meta=(price.first ~ " to " ~ price.as_of if price else none), id="chart-panel") %}
+    {% if price_state.state == "error" %}
+      {{ c.notice(price_state.title ~ ". " ~ price_state.hint, "warn") }}
+      <p class="dim td-retry"><a href="/tickers/{{ symbol | urlencode }}/detail">Try again</a></p>
+    {% else %}
+      {% if price_state.state == "stale" %}{{ c.notice(price_state.title, "warn") }}{% endif %}
+      <div class="td-toolbar">
+        <div class="td-ranges" id="td-ranges" role="group" aria-label="Chart range" hidden>
+          <button type="button" class="td-range" data-range="30">1M</button>
+          <button type="button" class="td-range" data-range="90">3M</button>
+          <button type="button" class="td-range" data-range="180">6M</button>
+          <button type="button" class="td-range is-on" data-range="all" aria-pressed="true">All</button>
+        </div>
+        <ul class="td-key" aria-label="Marker colours">
+          <li class="tone-pos"><span class="td-key-dot" aria-hidden="true"></span>Buy / Overweight</li>
+          <li class="tone-warn"><span class="td-key-dot" aria-hidden="true"></span>Hold</li>
+          <li class="tone-neg"><span class="td-key-dot" aria-hidden="true"></span>Sell / Underweight</li>
+        </ul>
+      </div>
+      <p class="notice tone-warn td-chart-state" id="td-chart-state" role="status" hidden></p>
+      <div class="td-chart-box">
+        <div class="td-chart" id="td-chart" data-src="/tickers/{{ symbol | urlencode }}/ohlcv.json"
+             data-symbol="{{ symbol }}" data-state="{{ price_state.state }}" data-expected-markers="{{ n_markers }}"></div>
+        <div class="td-fallback" id="td-fallback">
+          {% call c.table(["Date", ">Open", ">High", ">Low", ">Close", ">Volume"], label=symbol ~ " last " ~ (bar_rows | length) ~ " daily bars") %}
+            {% for b in bar_rows %}
+            <tr><td class="num">{{ b.time }}</td><td class="num r">{{ b.open }}</td><td class="num r">{{ b.high }}</td><td class="num r">{{ b.low }}</td><td class="num r tone-{{ b.tone }} td-close-cell">{{ b.close }}</td><td class="num r dim">{{ b.volume }}</td></tr>
+            {% endfor %}
+          {% endcall %}
+        </div>
+      </div>
+      <p class="dim rn-foot td-foot">
+        {{ price.n }} daily bars{% if price %}, range {{ price.low }} to {{ price.high }}{% endif %}.
+        {{ n_markers }} decision marker{{ "" if n_markers == 1 else "s" }}; shadow runs are not plotted.
+        <span class="td-foot-js" id="td-foot-js" hidden>Hover a marker for the call and thesis.</span>
+        Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts&trade;</a> (Apache-2.0, served locally).
+        <noscript>The chart needs JavaScript; the table shows the last {{ bar_rows | length }} bars.</noscript>
+      </p>
+    {% endif %}
+  {% endcall %}
+
+  {% call c.card("Latest decision by role", meta=(latest.trade_date if latest else none), id="roles") %}
+    {% if latest %}
+      <p class="td-thesis">{{ latest.thesis or "No thesis recorded." }}</p>
+      {% if chips %}<div class="td-chips" id="forward-chips"><span class="dim">Forward returns</span> {{ rm.chips(chips) }}</div>{% endif %}
+      {% if latest.roles %}
+      <ul class="td-roles">
+        {% for r in latest.roles %}
+        <li class="td-role" data-role="{{ r.role }}">
+          <span class="td-role-name">{{ r.role | replace("_", " ") }}</span>
+          <span class="num td-role-model">{{ r.provider }}/{{ r.model }}{% if r.effort %} <span class="dim">{{ r.effort }}</span>{% endif %}</span>
+          {% if r.fallbacks %}<span class="rn-fb num" title="Fallback chain">then {{ r.fallbacks | join(", ") }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="dim rn-no-roles">No role map recorded for this decision.</p>{% endif %}
+      <div class="td-actions">
+        <a class="btn" id="report-link" href="/decisions/{{ latest.id }}/report">Full report</a>
+        <a class="num" href="/runs/{{ latest.run_id }}">run #{{ latest.run_id }}</a>
+        {{ rm.flags(latest.flags) }}
+      </div>
+    {% else %}
+      {{ c.empty("No decision for " ~ symbol, "Run an analysis for this symbol to see the role breakdown here.") }}
+    {% endif %}
+  {% endcall %}
+</div>
+
+{# ---- sentiment ------------------------------------------------------------------------------ #}
+<div class="rn-pair">
+  {% call c.card("X sentiment", meta=(x.fetched_at | age if x else none), id="x-sentiment") %}
+    {% if x %}
+      <div class="rn-source-top">
+        {{ c.badge(x.status, x.tone) }}
+        {% if x.reason %}<span class="dim">{{ x.reason }}</span>{% endif %}
+        {% if x.cashtag %}<span class="num dim">{{ x.cashtag }}</span>{% endif %}
+        {% for w in x.warnings %}{{ c.badge(w, "warn", "Posts flagged by the model") }}{% endfor %}
+      </div>
+      {% if x.status == "ok" %}
+      <div class="td-gauge">
+        <div class="td-gauge-main">
+          <span class="dim">Sentiment score</span>
+          <span id="x-score">{{ rm.score_meter(x.score, "X sentiment score") }}</span>
+        </div>
+        <div class="td-gauge-side">
+          <span class="dim">Post volume</span>
+          <span class="td-trend td-trend-{{ x.trend_arrow }} num" id="x-trend"><span class="td-trend-glyph" aria-hidden="true"></span>{{ x.trend_label }}</span>
+        </div>
+        {% if x_scores | length > 1 %}
+        <div class="td-gauge-side">
+          <span class="dim">Last {{ x_scores | length }} scores</span>
+          {{ c.sparkline(x_scores, label="X sentiment score history", tone="info") }}
+        </div>
+        {% endif %}
+      </div>
+      {% if x.themes %}<p class="rn-themes" id="x-themes">{% for t in x.themes %}<span class="rn-theme">{{ t }}</span> {% endfor %}</p>{% endif %}
+      {% if x.posts %}
+      <ul class="td-posts" id="x-posts">
+        {% for p in x.posts %}
+        <li class="td-post">
+          <blockquote class="td-quote">&ldquo;{{ p.text }}&rdquo;</blockquote>
+          <p class="td-post-meta num">
+            <span>{{ p.author or "unknown author" }}</span>{% if p.ts %} <span class="dim">{{ p.ts }}</span>{% endif %}
+            {% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">open post</a>{% endif %}
+          </p>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="dim">No notable posts in this fetch.</p>{% endif %}
+      {% endif %}
+    {% else %}
+      {{ c.empty("No X data yet", "X sentiment is fetched during analyses and daily runs. Nothing has been stored for " ~ symbol ~ ".") }}
+    {% endif %}
+  {% endcall %}
+
+  {% call c.card("Retail attention", meta=(retail.fetched_at | age if retail else none), id="retail") %}
+    {% if retail %}
+    <dl class="rn-retail">
+      <div><dt>StockTwits {{ c.badge(retail.stocktwits.status, retail.stocktwits.tone) }}</dt>
+        <dd class="num" id="rt-stocktwits">{% if retail.stocktwits.status == "ok" %}{{ retail.stocktwits.messages if retail.stocktwits.messages is not none else "-" }} msgs, {{ retail.stocktwits.bullish if retail.stocktwits.bullish is not none else "-" }} up / {{ retail.stocktwits.bearish if retail.stocktwits.bearish is not none else "-" }} down{% if retail.stocktwits.ratio %}, {{ retail.stocktwits.ratio }} bullish{% endif %}{% else %}{{ retail.stocktwits.reason or "no data" }}{% endif %}</dd></div>
+      <div><dt>Reddit {{ c.badge(retail.reddit.status, retail.reddit.tone) }}</dt>
+        <dd class="num" id="rt-reddit">{% if retail.reddit.status == "ok" %}{{ retail.reddit.total }} mentions{% for sub, n in retail.reddit.mentions.items() %}{{ ", " if loop.first else " " }}r/{{ sub }} {{ n }}{% endfor %}{% else %}{{ retail.reddit.reason or "no data" }}{% endif %}</dd>
+        {% for t in retail.reddit.titles %}<dd class="rn-title-line">{{ t }}</dd>{% endfor %}</div>
+      <div><dt>ApeWisdom {{ c.badge(retail.apewisdom.status, retail.apewisdom.tone) }}</dt>
+        <dd class="num" id="rt-apewisdom">{% if retail.apewisdom.status == "ok" and retail.apewisdom.ranked %}rank {{ retail.apewisdom.rank }}, {{ retail.apewisdom.mentions if retail.apewisdom.mentions is not none else "-" }} mentions{% if retail.apewisdom.delta is not none %} ({{ "%+d" | format(retail.apewisdom.delta) }} in 24h){% endif %}{% elif retail.apewisdom.status == "ok" %}not ranked{% else %}{{ retail.apewisdom.reason or "no data" }}{% endif %}</dd></div>
+    </dl>
+    {% else %}
+      {{ c.empty("No retail data yet", "StockTwits, Reddit and ApeWisdom summaries are stored with each analysis.") }}
+    {% endif %}
+  {% endcall %}
+</div>
+
+{# ---- decision history ---------------------------------------------------------------------------- #}
+{% call c.card("Decisions", meta=(history_total ~ " total" if history_total else none), id="history", flush=true) %}
+  {% if history_rows %}
+  <ul class="td-history">
+    {% for r in history_rows %}
+    <li class="td-hist tone-{{ r.tone }}" data-decision="{{ r.id }}">
+      <span class="num td-hist-date">{{ r.trade_date }}</span>
+      <span class="td-hist-rating">{{ c.rating(r.rating) }}{% if r.shadow %} {{ c.badge("shadow", "mute", "Shadow run") }}{% endif %}</span>
+      <span class="td-hist-thesis">{{ r.thesis or "No thesis recorded." }}</span>
+      {% if r.chips %}<span class="rn-chips">{{ rm.chips(r.chips) }}</span>{% endif %}
+      <a class="num td-hist-run" href="/runs/{{ r.run_id }}">run #{{ r.run_id }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if history_more %}<p class="rn-foot td-more"><a href="/tickers/{{ symbol | urlencode }}">All {{ history_total }} decisions</a></p>{% endif %}
+  {% else %}
+    {{ c.empty("No decisions for " ~ symbol, "Run an analysis for this symbol, or check the spelling. Decisions appear here once a run records one.") }}
+  {% endif %}
+{% endcall %}
+
+{% endblock %}

@@ -1,0 +1,94 @@
+/* T4.6: ticker deep-dive. Extends the night-desk tokens in ../app.css; X and retail panels reuse the
+   rn-* rules from runs.css. The chart is the one memorable element: tall, dense, markers by rating. */
+
+.td-close dd { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.td-change { color: var(--tone, var(--text)); font-weight: 700; }
+.td-retry { margin: 4px 0 0; }
+
+.td-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: var(--gap); align-items: stretch; }
+.td-grid > .card { display: flex; flex-direction: column; }
+.td-grid > .card > .card-body { flex: 1; }
+
+/* ---- chart ------------------------------------------------------------------------------------ */
+.td-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
+.td-ranges { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; }
+.td-ranges[hidden] { display: none; }
+.td-range { font: 600 12px var(--font-num); padding: 4px 12px; color: var(--text-dim); background: var(--panel-2);
+  border: 0; border-right: 1px solid var(--line-strong); cursor: pointer; }
+.td-range:last-child { border-right: 0; }
+.td-range:hover { color: var(--text); }
+.td-range.is-on { color: var(--ink); background: var(--ice); }
+.td-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-dim); }
+.td-key li { display: inline-flex; align-items: center; gap: 6px; }
+.td-key-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); }
+
+.td-chart-box { position: relative; height: clamp(360px, 52vh, 560px); background: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.td-chart { position: absolute; inset: 0; }
+.td-chart-state[hidden] { display: none; }
+.td-fallback { position: absolute; inset: 0; overflow: auto; background: var(--panel); z-index: 2; }
+.td-fallback[hidden], .td-chart-box.is-ready .td-fallback { display: none; }
+.td-fallback .table th { position: sticky; top: 0; background: var(--panel); }
+.td-close-cell { color: var(--tone); }
+.td-foot { margin-top: 8px; }
+.td-foot-js[hidden] { display: none; }
+
+.td-tip { position: absolute; z-index: 5; pointer-events: none; min-width: 190px; max-width: 340px; padding: 8px 10px;
+  background: color-mix(in srgb, var(--panel-2) 94%, transparent); border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--tone, var(--ice)); border-radius: var(--r); font-size: 12px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45); }
+.td-tip[hidden] { display: none; }
+.td-tip-date { color: var(--text-faint); font-family: var(--font-num); }
+.td-tip-ohlc { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 1px 8px; margin: 4px 0 0;
+  font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.td-tip-ohlc dt { color: var(--text-faint); }
+.td-tip-ohlc dd { margin: 0; text-align: right; color: var(--text); }
+.td-tip-call { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line-strong); }
+.td-tip-call .badge { font-family: var(--font-num); }
+.td-tip-thesis { margin: 4px 0 0; color: var(--text-dim); overflow-wrap: anywhere; }
+
+/* ---- latest decision ----------------------------------------------------------------------------- */
+.td-thesis { margin: 0 0 12px; color: var(--text); overflow-wrap: anywhere; max-width: 70ch; }
+.td-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 12px; font-size: 12px; }
+.td-roles { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 0; }
+.td-role { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 7px 0; border-top: 1px dashed var(--line); }
+.td-role-name { color: var(--text-dim); text-transform: capitalize; }
+.td-role-model { text-align: right; font-size: 12px; overflow-wrap: anywhere; }
+.td-role .rn-fb { grid-column: 1 / -1; text-align: right; font-size: 12px; }
+.td-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+
+/* ---- X sentiment ------------------------------------------------------------------------------------ */
+.td-gauge { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; margin: 14px 0 10px; }
+.td-gauge > div { display: flex; flex-direction: column; gap: 4px; }
+.td-gauge .dim { font-size: 12px; color: var(--text-faint); }
+.td-gauge .rn-meter svg { width: 160px; height: 16px; }
+.td-gauge .rn-meter .num { font-size: 20px; }
+.td-trend { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text); }
+.td-trend-glyph { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; }
+.td-trend-up .td-trend-glyph { border-bottom: 8px solid var(--ice); }
+.td-trend-down .td-trend-glyph { border-top: 8px solid var(--ice); }
+.td-trend-flat .td-trend-glyph { width: 10px; border: 0; border-top: 2px solid var(--mute); }
+.td-posts { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 12px; }
+.td-post { padding-left: 12px; border-left: 2px solid var(--line-strong); min-width: 0; }
+.td-quote { margin: 0; color: var(--text); overflow-wrap: anywhere; max-width: 66ch; }
+.td-post-meta { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--text-dim); }
+
+/* ---- decision history ---------------------------------------------------------------------------------- */
+.td-history { list-style: none; margin: 0; padding: 0; }
+.td-hist { display: grid; grid-template-columns: 92px auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 14px;
+  padding: 8px 16px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--tone); }
+.td-hist:hover { background: var(--panel-2); }
+.td-hist-rating { display: inline-flex; align-items: center; gap: 6px; min-width: 120px; }
+.td-hist-date { color: var(--text-dim); font-size: 13px; }
+.td-hist-thesis { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.td-hist-run { font-size: 12px; grid-column: 5; justify-self: end; }
+.td-more { padding: 8px 16px; margin: 0; }
+
+@media (max-width: 1280px) {
+  .td-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .td-hist { grid-template-columns: auto auto minmax(0, 1fr); }
+  .td-hist-thesis { grid-column: 1 / -1; white-space: normal; }
+  .td-hist-run { grid-column: auto; }
+}

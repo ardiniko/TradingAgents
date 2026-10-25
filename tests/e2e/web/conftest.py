@@ -7,7 +7,10 @@ installed: Playwright drives the system Chrome (``channel="chrome"``), headless.
 
 from __future__ import annotations
 
+import math
+import os
 import socket
+import subprocess
 import threading
 import time
 from dataclasses import dataclass
@@ -18,9 +21,11 @@ import pytest
 import uvicorn
 
 from tradingagents.fork import health, store
+from tradingagents.fork.dashboard import prices
 from tradingagents.fork.dashboard.app import create_app
 
 SCREENSHOTS = Path(__file__).resolve().parents[3] / "docs" / "screenshots" / "phase-4"
+UPDATE_SCREENSHOTS = os.environ.get("UPDATE_SCREENSHOTS") == "1"   # opt-in: refreshes the committed PNGs
 
 WATCHLIST = {
     "NVDA": ("Buy", "Datacentre demand still outruns supply and margins hold; the pullback is an entry, not a warning."),
@@ -44,6 +49,21 @@ class Dash:
 
 def _iso(delta: timedelta) -> str:
     return (datetime.now(UTC) + delta).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _seed_prices(home: Path) -> None:
+    """A deterministic fake close series per watchlist symbol, written into the price cache."""
+    today = datetime.now(UTC).date()
+    start = today - timedelta(days=45)
+    for n, symbol in enumerate(s for s, (rating, _) in WATCHLIST.items() if s != "ASML"):
+        base = 40 + 37 * n
+        drift = (-1) ** n * (0.004 + 0.001 * n)
+        bars = []
+        for i in range(46):
+            close = base * (1 + drift * i) * (1 + 0.018 * math.sin(i / 2.3 + n))
+            bars.append({"time": (start + timedelta(days=i)).isoformat(), "open": close * 0.998,
+                         "high": close * 1.01, "low": close * 0.99, "close": close, "volume": 1_000_000})
+        prices.write_cache(prices.default_cache_dir(home), symbol, bars, start, today)
 
 
 def seed_dashboard(db: Path, home: Path) -> None:
@@ -78,6 +98,13 @@ def seed_dashboard(db: Path, home: Path) -> None:
                          ("PLTR", ["apewisdom", "grok_x"], 412, 0.912), ("SOFI", ["apewisdom"], 288, 0.803),
                          ("RKLB", ["apewisdom", "grok_x"], 190, 0.744), ("HOOD", ["grok_x"], 96, 0.621),
                          ("IONQ", ["apewisdom"], 140, 0.55), ("GME", ["apewisdom"], 70, 0.3)])]})
+        _seed_prices(home)
+        digests = home / "digests"
+        digests.mkdir(exist_ok=True)
+        (digests / f"{today}.md").write_text("# Daily digest\n\nSeeded fake data.\n")
+        (digests / f"{today}.html").write_text("<!doctype html><title>Digest</title><p>Seeded fake data.</p>")
+        store.add_digest(conn, day=today, md_path=str(digests / f"{today}.md"),
+                         html_path=str(digests / f"{today}.html"), run_id=daily)
         expires = (datetime.now(UTC) + timedelta(hours=30)).isoformat()
         row = {"cli_path": "/x", "version": "1.0.70", "logged_in": True, "expires_at": None, "error_category": None}
         health.snapshot(conn, collector=lambda live=False: {"ok": True, "warnings": [], "subscriptions": {
@@ -127,7 +154,24 @@ def browser_context_args(browser_context_args):
             "reduced_motion": "reduce"}
 
 
+def _tree_state() -> str:
+    out = subprocess.run(["git", "status", "--porcelain", "--", str(SCREENSHOTS)], capture_output=True,
+                         text=True, cwd=SCREENSHOTS.parents[2], check=False)
+    return out.stdout
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _screenshots_tree_unchanged():
+    """A normal e2e run must not touch tracked files: compare ``git status`` before and after."""
+    before = _tree_state()
+    yield
+    if not UPDATE_SCREENSHOTS:
+        assert _tree_state() == before, "e2e run changed docs/screenshots; use the screenshots fixture"
+
+
 @pytest.fixture(scope="session")
-def screenshots() -> Path:
-    SCREENSHOTS.mkdir(parents=True, exist_ok=True)
-    return SCREENSHOTS
+def screenshots(tmp_path_factory) -> Path:
+    """Where web tests write PNGs: docs/screenshots/phase-4 only with UPDATE_SCREENSHOTS=1, else a tmp dir."""
+    target = SCREENSHOTS if UPDATE_SCREENSHOTS else tmp_path_factory.mktemp("screenshots")
+    target.mkdir(parents=True, exist_ok=True)
+    return target
