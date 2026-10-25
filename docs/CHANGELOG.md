@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T4.9 Real-data fixes (resolvable report links, styled no-report page, integration-test isolation, deadline clock from run start) · T5.5 Self-benchmark → CASH (v0.4.1)
 
 ## [0.4.0] - 2026-10-25 · Phase 3: Daily copilot (unattended)
 - T4.8 Home + cross-page polish: get_conn cross-thread fix (320-request stress test), health_banner, real sparklines, digest route, worker at boot, screenshots opt-in, WCAG AA palette (v0.3.5, phase/4)

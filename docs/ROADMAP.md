@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 97% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 99% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -278,7 +278,7 @@ Gate: full + e2e green · tester screenshots of the accuracy page · advisor sig
     - merges upstream/main, runs full + e2e, and prints a conflict summary;
     - never pushes and never touches main.
   - Accept: tested against a temp git repo.
-- [~] T4.9 Real-data fixes: report-view CSP, dead report links, integration-test isolation, deadline clock · slice A · owns: dashboard routes/reports.py + report.html, routes/ticker_detail.py + ticker_detail.html, tradingagents/fork/daily.py, tests/integration/conftest.py, tests/fork/test_t49_fixes.py · deps: T4.8 · ETA 1h · attempts 0 · (branch phase/5-scoring)
+- [x] T4.9 Real-data fixes: report-view CSP, dead report links, integration-test isolation, deadline clock · slice A · owns: dashboard routes/reports.py + report.html, routes/ticker_detail.py + ticker_detail.html, tradingagents/fork/daily.py, tests/integration/conftest.py, tests/fork/test_t49_fixes.py · deps: T4.8 · ETA 1h · attempts 0 · (branch phase/5-scoring)
   - Accept: zero CSP console violations on report pages (original HTML only in a sandboxed iframe); report links only render when resolvable, and an unresolvable decision gets a styled 200 page; integration tests are isolated from the real fork DB/home; the deadline clock starts at the top of `run()`.
-- [~] T5.5 Self-benchmark scoring → CASH · slice B · owns: tradingagents/fork/scoring.py, tests/fork/test_scoring_selfbench.py · deps: T5.1 · ETA 30m · attempts 0
+- [x] T5.5 Self-benchmark scoring → CASH · slice B · owns: tradingagents/fork/scoring.py, tests/fork/test_scoring_selfbench.py · deps: T5.1 · ETA 30m · attempts 0
   - Accept: when the benchmark equals the symbol (e.g. BTC-USD, SPY), score against cash (bench_ticker CASH, bench_ret 0, excess = ret); tests for BTC Underweight falling = hit and SPY Overweight rising = hit.
