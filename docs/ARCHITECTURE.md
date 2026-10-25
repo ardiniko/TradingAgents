@@ -71,6 +71,7 @@ Base: TauricResearch/TradingAgents v0.7.0 (Python ≥3.11, LangChain + LangGraph
 | File | Seam | Task |
 |---|---|---|
 | `llm_clients/factory.py` | PR #1564's `claude_code` branch (as upstream wrote it) + one call into `fork.providers.register()` | T1.1, T1.2 |
+| `llm_clients/claude_code_client.py` (PR #1564 file) | ≤6-line seam: `extra_args` + `env` fields on `ChatClaudeCode`, defaults keep the PR's behaviour | T1.3 |
 | `graph/setup.py` / `graph/trading_graph.py` | `llm_for(role)` resolver instead of tier lookup, behind `config["fork"]["roles"]` (absent → upstream behaviour) | T1.2 |
 | `agents/analysts/sentiment_analyst.py` | one hook: extra prefetched context from `fork.sentiment.collect()` | T2.3 |
 | `cli/main.py` | `app.add_typer(fork_cli)` (one line) | T1.5 |

@@ -2,7 +2,7 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.1 (cherry-pick upstream PR #1564; alone, owns factory.py) · Blockers: none.
+- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.2 (alone: owns factory.py + graph files), then T1.3–T1.6 in parallel · Blockers: none.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
