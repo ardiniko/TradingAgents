@@ -194,5 +194,7 @@ def logout(plan: Annotated[Plan, typer.Argument(help="The plan to sign out of")]
         console.print("Not signed in to ChatGPT.")
 
 
+__import__("tradingagents.fork.cli", fromlist=["register"]).register(app)  # fork commands (doctor)
+
 if __name__ == "__main__":
     app()
