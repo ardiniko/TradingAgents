@@ -121,20 +121,95 @@ def isolated_env(env: Mapping[str, str]) -> Iterator[dict[str, str]]:
     ``<tmp>/.grok/`` holds one SYMLINK, ``auth.json`` -> the real login file, so grok still
     authenticates but finds no ``config.toml``, MCP declarations, user plugins/hooks/agents or
     ``~/.claude`` settings (``HOME`` moved). The link is never opened by this process. The dir
-    is deleted when the run ends. A grok that replaced the link with a real file (token refresh)
-    is logged by category only: its content is never read.
+    is deleted when the run ends. A grok that replaced the link with a real file or wrote another
+    ``auth*`` file (token refresh, T2.11) leaves a marker (``refresh_marker``) and a log line by
+    category only: names are listed, content is never read or copied.
     """
     base = isolate_env(env)
     source = auth_source(env)
-    with tempfile.TemporaryDirectory(prefix="ta-grok-home-") as home:
+    with tempfile.TemporaryDirectory(prefix="grok-", dir=_tmp_parent()) as home:
         grok_home = Path(home) / ".grok"
         grok_home.mkdir(mode=0o700)
+        linked = False
         with contextlib.suppress(OSError):
             (grok_home / "auth.json").symlink_to(source)
-        yield {**base, "HOME": home, "GROK_HOME": str(grok_home)}
+            linked = True
+        try:
+            yield {**base, "HOME": home, "GROK_HOME": str(grok_home)}
+        finally:  # also on timeout / error paths
+            if _auth_refreshed(grok_home, linked):
+                restored = linked and _restore_auth(grok_home / "auth.json", source)
+                _record_refresh(restored)
+
+
+def _tmp_parent() -> str | None:
+    """``<fork home>/tmp`` (0700): same filesystem as the real ``~/.grok`` in the usual layout."""
+    try:
+        from tradingagents.fork.paths import fork_home
+
+        parent = fork_home() / "tmp"
+        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return str(parent)
+    except OSError:
+        return None
+
+
+def _restore_auth(new: Path, source: Path) -> bool:
+    """Atomic rename of a grok-written auth file over the real one. Never opens or copies it.
+
+    Mode is taken from the real file by ``stat`` (default 0600). False when it cannot be done
+    (cross-device, missing target dir, ...): the caller then only warns."""
+    try:
+        if new.is_symlink() or not new.is_file():
+            return False
+        try:
+            mode = source.stat().st_mode & 0o777
+        except OSError:
+            mode = 0o600
+        os.chmod(new, mode)
+        os.replace(new, source)
+        return True
+    except OSError:
+        return False
+
+
+REFRESH_CATEGORY = "grok_auth_refreshed_in_isolation"
+REFRESH_MARKER_NAME = "grok_auth_refreshed"
+REFRESH_MARKER_BODY = "refresh_in_isolation"
+
+
+def refresh_marker() -> Path:
+    """``<fork home>/state/grok_auth_refreshed``: ISO timestamp + a fixed word, nothing else."""
+    from tradingagents.fork.paths import fork_home
+
+    return fork_home() / "state" / REFRESH_MARKER_NAME
+
+
+def _auth_refreshed(grok_home: Path, linked: bool) -> bool:
+    """Did grok replace the auth link or add another ``auth*`` file? Names and lstat only."""
+    try:
         link = grok_home / "auth.json"
-        if link.exists() and not link.is_symlink():
-            logger.warning("grok replaced the auth.json link during a run (token refresh?)")
+        if linked and not link.is_symlink():  # replaced by a real file (or removed)
+            return True
+        return any(
+            entry.name.startswith("auth") and entry.name != "auth.json"
+            for entry in os.scandir(grok_home)
+        )
+    except OSError:
+        return False
+
+
+def _record_refresh(restored: bool = False) -> None:
+    logger.warning("%s restored=%s", REFRESH_CATEGORY, restored)
+    try:
+        from datetime import UTC, datetime
+
+        marker = refresh_marker()
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(UTC).isoformat(timespec="seconds")
+        marker.write_text(f"{stamp}\n{REFRESH_MARKER_BODY}\n", encoding="utf-8")
+    except Exception:  # a failed marker must never fail the run
+        logger.warning("%s marker_write_failed", REFRESH_CATEGORY)
 
 
 def _text(content: Any) -> str:
