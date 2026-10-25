@@ -213,9 +213,11 @@ def test_jinja_autoescape_on_and_thesis_is_escaped(paths, client):
 
 def test_symbol_in_watchlist_url_is_encoded(paths, client):
     _, home = paths
+    # the watchlist reader (fork.watchlist, T3.5) validates symbols strictly: "A B" is dropped
     (home / "watchlist.toml").write_text('symbols = ["^GSPC", "A B"]\n')
     body = client.get("/").text
-    assert 'href="/tickers/%5EGSPC"' in body and 'href="/tickers/A%20B"' in body
+    assert 'href="/tickers/%5EGSPC"' in body
+    assert "A B" not in body and "A%20B" not in body
 
 
 # --- assets ------------------------------------------------------------------------------------------

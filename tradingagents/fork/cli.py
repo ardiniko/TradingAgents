@@ -80,6 +80,9 @@ def daily(
 
 
 def register(app: typer.Typer) -> None:
+    from tradingagents.fork.dashboard import cli as dashboard_cli
+
     app.command()(doctor)
     app.command()(scan)
     app.command()(daily)
+    dashboard_cli.register(app)
