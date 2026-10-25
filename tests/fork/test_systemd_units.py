@@ -70,7 +70,7 @@ def test_service_template():
     s = _parse(path)["Service"]
     assert s["Type"] == "oneshot"
     assert s["WorkingDirectory"] == "@REPO@"
-    assert s["ExecStart"] == "@UV@ run --project @REPO@ tradingagents daily --trigger timer"
+    assert s["ExecStart"] == "@UV@ run --no-sync --project @REPO@ tradingagents daily --trigger timer"
     assert s["TimeoutStartSec"] == "4h"
     assert s["Nice"] == "5"
     assert s["StandardOutput"] == "journal"
@@ -95,7 +95,7 @@ def test_dry_run_renders_without_touching_systemd(env):
     r = _run(e, "--dry-run")
     assert r.returncode == 0, r.stderr
     assert f"WorkingDirectory={ROOT}" in r.stdout
-    assert f"ExecStart={tmp / 'bin' / 'uv'} run --project {ROOT} tradingagents daily --trigger timer" in r.stdout
+    assert f"ExecStart={tmp / 'bin' / 'uv'} run --no-sync --project {ROOT} tradingagents daily --trigger timer" in r.stdout
     assert f"{tmp / 'home'}/.local/bin" in r.stdout
     assert "@REPO@" not in r.stdout and "@UV@" not in r.stdout and "@HOME@" not in r.stdout
     assert SCHEDULE in r.stdout
@@ -108,7 +108,7 @@ def test_install_idempotent_and_uninstall(env):
     e, log, tmp = env
     units = tmp / "units"
     for _ in range(2):
-        r = _run(e)
+        r = _run(e, "--allow-no-env")
         assert r.returncode == 0, r.stderr
     svc = (units / "tradingagents-daily.service").read_text()
     assert f"WorkingDirectory={ROOT}" in svc
@@ -125,6 +125,53 @@ def test_install_idempotent_and_uninstall(env):
     assert not (units / "tradingagents-daily.timer").exists()
     assert "systemctl --user disable --now tradingagents-daily.timer" in log.read_text()
     assert _run(e, "--uninstall").returncode == 0  # idempotent
+
+
+@pytest.fixture
+def fake_repo(env):
+    """A copy of scripts/ under a temp repo root, so the pre-flight sees controlled .env/.venv."""
+    e, log, tmp = env
+    repo = tmp / "repo"
+    shutil.copytree(ROOT / "scripts", repo / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    script = repo / "scripts" / "install-timer.sh"
+    return e, log, tmp, repo, script
+
+
+def _run_script(script: Path, env_, *args):
+    return subprocess.run(["bash", str(script), *args], env=env_, capture_output=True, text=True, timeout=30)
+
+
+def test_preflight_refuses_without_env_file(fake_repo):
+    e, log, tmp, repo, script = fake_repo
+    (repo / ".venv").mkdir()
+    r = _run_script(script, e)
+    assert r.returncode == 2
+    assert ".env is missing" in r.stderr
+    assert not log.exists() and not (tmp / "units").exists()
+
+
+def test_preflight_refuses_without_venv(fake_repo):
+    e, log, tmp, repo, script = fake_repo
+    (repo / ".env").write_text("X=1\n")
+    r = _run_script(script, e)
+    assert r.returncode == 2
+    assert "uv sync --frozen" in r.stderr
+    assert not log.exists() and not (tmp / "units").exists()
+
+
+def test_preflight_passes_with_env_and_venv(fake_repo):
+    e, log, tmp, repo, script = fake_repo
+    (repo / ".env").write_text("X=1\n")
+    (repo / ".venv").mkdir()
+    r = _run_script(script, e)
+    assert r.returncode == 0, r.stderr
+    svc = (tmp / "units" / "tradingagents-daily.service").read_text()
+    assert f"WorkingDirectory={repo}" in svc and "run --no-sync --project" in svc
+
+
+def test_allow_no_env_bypasses_preflight(fake_repo):
+    e, _, tmp, _, script = fake_repo
+    assert _run_script(script, e, "--allow-no-env").returncode == 0
 
 
 def test_print_next_and_bad_arg(env):

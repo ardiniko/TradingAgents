@@ -70,12 +70,16 @@ def daily(
     trigger: Annotated[Trigger, typer.Option("--trigger", help="Who started it (the systemd unit passes timer)")]
     = Trigger.cli,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Print the plan and run nothing")] = False,
+    deadline_min: Annotated[
+        float, typer.Option("--deadline-min", min=1, help="Stop starting tickers after this many minutes (digest still written)")
+    ] = 210,
 ):
     """Run the watchlist: health check, scan, one analysis per ticker, then a digest."""
     from tradingagents.fork import daily as runner
 
     code = runner.run(runner.Options(force=force, profile=profile.value, no_scan=no_scan,
-                                     analyze_top=analyze_top, trigger=trigger.value, dry_run=dry_run))
+                                     analyze_top=analyze_top, trigger=trigger.value, dry_run=dry_run,
+                                     deadline_min=deadline_min))
     raise typer.Exit(code=code)
 
 

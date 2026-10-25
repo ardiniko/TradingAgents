@@ -18,11 +18,14 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import math
 import os
+import signal
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -39,6 +42,9 @@ CALENDAR = "XNYS"
 TICKER_TIMEOUT = 30 * 60
 SCAN_TOP = 15
 TRIGGERS = ("timer", "cli")
+DEADLINE_MIN = 210.0    # 3h30m: below the systemd unit's TimeoutStartSec (4h)
+LOCK_WAIT_MIN = 20.0
+LOCK_POLL = 15.0
 
 
 @dataclass(frozen=True)
@@ -50,6 +56,9 @@ class Options:
     trigger: str = "cli"
     dry_run: bool = False
     timeout: int = TICKER_TIMEOUT
+    deadline_min: float = DEADLINE_MIN        # total budget; stop starting tickers past it
+    lock_wait_min: float = LOCK_WAIT_MIN      # timer runs wait this long for the run lock
+    lock_poll: float = LOCK_POLL              # seconds between lock attempts
 
 
 @dataclass(frozen=True)
@@ -184,7 +193,51 @@ def run_status(outcomes: list[dict], grok_down: bool, extra_degraded: bool = Fal
     return "degraded" if degraded else "ok"
 
 
-def _fork_versions() -> tuple[str | None, str]:
+def _ignore_sigterm() -> None:
+    with contextlib.suppress(ValueError):   # not the main thread: no handler was installed either
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+
+def _pid_alive(pid: int | None) -> bool:
+    if not pid or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OverflowError):
+        return True   # exists (not ours) / cannot be probed: leave it alone
+    return True
+
+
+def reap_stale(conn, older_than_min: float) -> tuple[int, int]:
+    """Fail ``running`` runs, and ``running`` jobs whose pid is dead, older than the deadline.
+
+    Called with the run lock held, so no live run can be hit: what is still ``running`` is the
+    leftover of a killed process. Returns (runs, jobs) closed, each ``failed`` / ``stale``.
+    """
+    cutoff = (datetime.now(UTC) - timedelta(minutes=older_than_min)).strftime("%Y-%m-%dT%H:%M:%S")
+    runs_closed = jobs_closed = 0
+    for row in conn.execute("SELECT id FROM runs WHERE status = 'running' AND started_at < ?",
+                            (cutoff,)).fetchall():
+        store.finish_run(conn, row["id"], "failed", error_category="stale")
+        runs_closed += 1
+    for row in conn.execute("SELECT id, pid FROM jobs WHERE status = 'running' AND started_at < ?",
+                            (cutoff,)).fetchall():
+        if not _pid_alive(row["pid"]):
+            store.update_job(conn, row["id"], status="failed", error_category="stale")
+            jobs_closed += 1
+    return runs_closed, jobs_closed
+
+
+def already_ran(conn, day: str) -> bool:
+    """Has an ``ok`` / ``degraded`` daily run already covered this trade date?"""
+    return conn.execute(
+        "SELECT 1 FROM runs WHERE kind = 'daily' AND status IN ('ok', 'degraded') "
+        "AND json_extract(notes, '$.date') = ? LIMIT 1", (day,)).fetchone() is not None
+
+
+def _fork_versions()-> tuple[str | None, str]:
     from tradingagents import __version__
     from tradingagents.fork import recorder
 
@@ -202,6 +255,21 @@ def _execute(opts: Options, plan: Plan, snap, wl: watchlist.Watchlist, runner: C
     scan_state = "skipped"
     final = "failed"
     notes: dict = {}
+    deadline_at = time.monotonic() + max(opts.deadline_min, 0) * 60
+
+    def write_digest(status: str) -> bool:
+        try:
+            data = digest.build(conn, day=day, run_id=run_id, status=status, profile=opts.profile,
+                                outcomes=outcomes, scan=scan_result, health=snap,
+                                scan_note="Scan skipped (--no-scan)." if opts.no_scan else "Scan failed.")
+            md_path, html_path = digest.write_digest(conn, data, run_id=run_id)
+            echo(f"digest: {md_path} and {html_path}")
+            return True
+        except Exception:   # noqa: BLE001 - the digest is a report, not the work
+            logger.warning("daily: digest failed")
+            echo("digest: failed")
+            return False
+
     try:
         if not opts.no_scan:
             try:
@@ -217,10 +285,15 @@ def _execute(opts: Options, plan: Plan, snap, wl: watchlist.Watchlist, runner: C
         logs = fork_home() / "logs" / f"daily-{day}"
 
         def analyse(symbol: str, day_: str, analysts: str, source: str = "watchlist") -> dict:
+            remaining = deadline_at - time.monotonic()
+            if remaining <= 0:   # out of budget: do not start another ticker
+                echo(f"{symbol}: skipped_deadline")
+                return {"symbol": symbol, "source": source, "status": "skipped_deadline",
+                        "reason": "deadline", "returncode": None, "wall_ms": None, "decision_id": None}
             env = profiles.child_env(profile=opts.profile, run_id=run_id, trigger=opts.trigger)
             try:
                 child = runner(symbol, day_, analysts, env=env, log_path=logs / f"{symbol}.log",
-                               timeout=opts.timeout)
+                               timeout=min(opts.timeout, max(1, math.ceil(remaining))))
             except Exception:   # noqa: BLE001 - one ticker never stops the rest
                 child = {"status": "failed", "returncode": None, "wall_ms": None}
             outcome = _outcome(conn, run_id, symbol, source, child)
@@ -241,20 +314,20 @@ def _execute(opts: Options, plan: Plan, snap, wl: watchlist.Watchlist, runner: C
         notes = {"date": day, "profile": opts.profile, "scan": scan_state, "grok_down": grok_down,
                  "tickers": [{k: o[k] for k in ("symbol", "source", "status", "returncode", "wall_ms")}
                              for o in outcomes]}
-        try:
-            data = digest.build(conn, day=day, run_id=run_id, status=final, profile=opts.profile,
-                                outcomes=outcomes, scan=scan_result, health=snap,
-                                scan_note="Scan skipped (--no-scan)." if opts.no_scan else "Scan failed.")
-            md_path, html_path = digest.write_digest(conn, data, run_id=run_id)
-            echo(f"digest: {md_path} and {html_path}")
-        except Exception:   # noqa: BLE001 - the digest is a report, not the work
-            logger.warning("daily: digest failed")
+        if not write_digest(final):
             notes["digest"] = "failed"
             final = "degraded" if final == "ok" else final
-            echo("digest: failed")
         store.finish_run(conn, run_id, final, notes=notes,
                          error_category="all_failed" if final == "failed" else None)
     except KeyboardInterrupt:
+        # SIGTERM / Ctrl-C: the child group is already dead (run_group); close the run and report
+        # what completed. A second signal must not abort the cleanup.
+        _ignore_sigterm()
+        notes = {**notes, "date": day, "profile": opts.profile, "cancelled": True,
+                 "tickers": [{k: o[k] for k in ("symbol", "source", "status", "returncode", "wall_ms")}
+                             for o in outcomes]}
+        with contextlib.suppress(Exception):
+            write_digest("cancelled")
         store.finish_run(conn, run_id, "cancelled", notes=notes)
         raise
     except Exception:
@@ -288,11 +361,45 @@ def run(opts: Options, *, now: datetime | None = None,
         echo(f"watchlist is empty or missing ({wl.path}); nothing to do. "
              "See examples/watchlist.example.toml.")
         return 0
-    snap = health.snapshot()   # before the lock, so the stored lock flag is not our own
-    with contextlib.ExitStack() as stack:
-        try:
-            stack.enter_context(run_lock())
-        except AlreadyRunning as exc:
-            echo(f"already running: {exc}", err=True)
-            return 3
-        return _execute(opts, plan, snap, wl, runner or run_child)
+    with _sigterm_as_interrupt():
+        snap = health.snapshot()   # before the lock, so the stored lock flag is not our own
+        with contextlib.ExitStack() as stack:
+            wait_until = time.monotonic() + (max(opts.lock_wait_min, 0) * 60 if opts.trigger == "timer" else 0)
+            while True:
+                try:
+                    stack.enter_context(run_lock())
+                    break
+                except AlreadyRunning as exc:
+                    if time.monotonic() >= wait_until:
+                        echo(f"already running: {exc}", err=True)
+                        return 3
+                    time.sleep(max(min(opts.lock_poll, wait_until - time.monotonic()), 0.01))
+            conn = store.connect()
+            try:
+                try:
+                    reap_stale(conn, opts.deadline_min)
+                except Exception:   # noqa: BLE001 - hygiene never blocks the run
+                    logger.warning("daily: stale cleanup failed")
+                if not opts.force and already_ran(conn, plan.day):
+                    echo(f"already ran for {plan.day}; nothing to do (use --force to run again)")
+                    return 0
+            finally:
+                conn.close()
+            return _execute(opts, plan, snap, wl, runner or run_child)
+
+
+@contextlib.contextmanager
+def _sigterm_as_interrupt():
+    """While the daily runs, SIGTERM raises ``KeyboardInterrupt`` so the cancel path cleans up."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def handler(signum, frame):
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGTERM, handler)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous if previous is not None else signal.SIG_DFL)

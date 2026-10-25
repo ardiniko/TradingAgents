@@ -1,0 +1,126 @@
+## 1 dry-run
+exit=0
+daily plan (dry run, nothing is executed)
+  trade date: 2026-10-23
+  market: closed (weekend); a real run exits 0 unless --force
+  profile: lean
+  trigger: cli
+  scan: top 15
+  analyze-top: 0
+  timeout per ticker: 1800s
+  watchlist: /home/x/.tradingagents/fork/watchlist.toml (9 symbols)
+    1. SPY  --analysts market,social,news,fundamentals
+    2. QQQ  --analysts market,social,news,fundamentals
+    3. NVDA  --analysts market,social,news,fundamentals
+    4. AAPL  --analysts market,social,news,fundamentals
+    5. MSFT  --analysts market,social,news,fundamentals
+    6. TSLA  --analysts market,social,news,fundamentals
+    7. AMZN  --analysts market,social,news,fundamentals
+    8. BTC-USD  --analysts market,social,news
+    9. ETH-USD  --analysts market,social,news
+  child env keys (values not shown): TRADINGAGENTS_MAX_DEBATE_ROUNDS, TRADINGAGENTS_MAX_RISK_ROUNDS, TRADINGAGENTS_MAX_TOOL_ROUNDS, TRADINGAGENTS_NO_UPDATE_CHECK, TRADINGAGENTS_OUTPUT_LANGUAGE, TRADINGAGENTS_RUN_ID, TRADINGAGENTS_RUN_TRIGGER
+## 2 closed
+exit=0
+market closed (weekend); nothing to do (use --force to run anyway)
+## 3 lock
+dry-run exit=0
+daily plan (dry run, nothing is executed)
+  trade date: 2026-10-23
+  market: closed (weekend); a real run exits 0 unless --force
+  profile: lean
+  trigger: cli
+  scan: top 15
+  analyze-top: 0
+  timeout per ticker: 1800s
+  watchlist: /tmp/tmp.IZ5F0NZJ4G/watchlist.toml (0 symbols)
+  child env keys (values not shown): TRADINGAGENTS_MAX_DEBATE_ROUNDS, TRADINGAGENTS_MAX_RISK_ROUNDS, TRADINGAGENTS_MAX_TOOL_ROUNDS, TRADINGAGENTS_NO_UPDATE_CHECK, TRADINGAGENTS_OUTPUT_LANGUAGE, TRADINGAGENTS_RUN_ID, TRADINGAGENTS_RUN_TRIGGER
+real --no-scan exit=0
+watchlist is empty or missing (/tmp/tmp.IZ5F0NZJ4G/watchlist.toml); nothing to do. See examples/watchlist.example.toml.
+locked real --force --no-scan exit=3
+already running: another tradingagents job is running (/tmp/tmp.84EvVlbYZp/run.lock)
+(note: dry-run and empty-watchlist return BEFORE the lock is taken by design, exit 0 even while lock held; exit 3 proven with 1-symbol temp watchlist, lock held, fails before any work)
+## 4 db
+decisions  health_snapshots  retail_payloads  runs   schema_version  x_payloads
+digests    jobs              role_calls       scans  settlements
+schema_version: 1
+runs: 1
+decisions: 10
+role_calls: 118
+x_payloads: 10
+retail_payloads: 0
+scans: 1
+health_snapshots: 1
+settlements: 0
+jobs: 0
+digests: 1
+CREATE TABLE runs (
+    id             INTEGER PRIMARY KEY,
+    kind           TEXT NOT NULL CHECK (kind IN ('analysis','scan','daily','settle')),
+    started_at     TEXT NOT NULL,
+    finished_at    TEXT,
+    status         TEXT NOT NULL DEFAULT 'running'
+                   CHECK (status IN ('running','ok','degraded','failed','cancelled')),
+    trigger        TEXT NOT NULL CHECK (trigger IN ('cli','timer','dashboard','scan')),
+    fork_version   TEXT,
+    upstream_version TEXT,
+    error_category TEXT,
+    notes          TEXT CHECK (notes IS NULL OR json_valid(notes))
+);
+CREATE INDEX idx_runs_started ON runs (started_at);
+CREATE INDEX idx_runs_status ON runs (status);
+CREATE INDEX idx_runs_kind ON runs (kind, started_at);
+1|daily|2026-10-25T07:32:33|2026-10-25T08:19:06|ok|cli|0.2.15|0.7.0||{"date": "2026-10-23", "grok_down": false, "profile": "lean", "scan": "ok", "tickers": [{"returncode": 0, "source": "watchlist", "status": "ok", "symbol": "SPY", "wall_ms": 312842}, {"returncode": 0, "source": "watchlist", "status"
+decisions=10 rated=10; role_calls: chatgpt 98, claude_code 10, grok_build 10; x_payloads status=withheld (10)
+SPY|Underweight QQQ|Underweight NVDA|Overweight AAPL|Overweight MSFT|Overweight TSLA|Underweight AMZN|Underweight BTC-USD|Underweight ETH-USD|Underweight ALGM|Underweight withheld 
+-- UPDATE on copy
+Error in 2nd command line argument: decisions is append-only
+-- DELETE on copy
+Error in 2nd command line argument: decisions is append-only
+10
+## 5 digest
+SPY True
+QQQ True
+NVDA True
+AAPL True
+MSFT True
+TSLA True
+AMZN True
+BTC-USD True
+ETH-USD True
+ALGM True
+script elems 0
+requests ['file:///home/x/.tradingagents/fork/digests/2026-10-23.html']
+console errs []
+raw <script in html False False False
+## 6 timer
+NEXT                            LEFT LAST PASSED UNIT                      ACTIVATES
+Mon 2026-10-26 12:00:00 GMT 1 day 3h -         - tradingagents-daily.timer tradingagents-daily.service
+
+1 timers listed.
+Pass --all to see loaded but inactive timers, too.
+Linger=no
+ExecStart=/usr/bin/uv run --project /home/x/Documents/MYAPPS/TRADING/TradingAgents tradingagents daily --trigger timer
+OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York
+NOTE: linger is OFF for x. The timer only fires while you are logged in.
+      To fire when logged out, run (owner choice): loginctl enable-linger x
+## 7 doctor
+chatgpt: OK
+  logged in: yes
+claude: OK
+  cli: /home/x/.local/bin/claude  version: 2.1.310
+  logged in: yes
+grok: OK
+  cli: /home/x/.local/bin/grok  version: 1.0.70
+  logged in: yes
+  estimated expiry: 2026-11-01T07:39:43+00:00
+overall: OK
+exit=0
+## 8 suites
+    self.warn_if_unknown_model()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_bedrock_provider.py:74: could not import 'langchain_aws': No module named 'langchain_aws'
+1993 passed, 1 skipped, 25 deselected, 20 warnings, 105 subtests passed in 56.55s
+...................                                                      [100%]
+19 passed, 2000 deselected in 11.60s

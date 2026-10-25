@@ -96,10 +96,42 @@ def schema_version(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COALESCE(MAX(version), 0) FROM schema_version").fetchone()[0]
 
 
+BACKUPS_KEPT = 3
+
+
+def _backup_before_migration(conn: sqlite3.Connection, current: int) -> None:
+    """Copy the live DB to ``<db>.v{current}.bak`` (same dir); keep the newest few. No-op for in-memory DBs."""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    file = row[2] if row else ""
+    if not file:
+        return
+    src = Path(file)
+    dest = src.with_name(f"{src.name}.v{current}.bak")
+    target = sqlite3.connect(dest)
+    try:
+        conn.backup(target)
+    finally:
+        target.close()
+    pattern = re.compile(rf"^{re.escape(src.name)}\.v(\d+)\.bak$")
+    found = sorted(
+        ((int(m.group(1)), p) for p in src.parent.iterdir() if (m := pattern.match(p.name))),
+        reverse=True,
+    )
+    for _, old in found[BACKUPS_KEPT:]:
+        old.unlink(missing_ok=True)
+
+
 def migrate(conn: sqlite3.Connection) -> int:
-    """Apply every pending numbered migration once; returns the resulting version. Idempotent."""
-    if schema_version(conn) >= max((n for n, _ in migration_files()), default=0):
-        return schema_version(conn)
+    """Apply every pending numbered migration once; returns the resulting version. Idempotent.
+
+    An existing DB (version >= 1) is backed up first, so a bad migration is recoverable.
+    """
+    current = schema_version(conn)
+    latest = max((n for n, _ in migration_files()), default=0)
+    if current >= latest:
+        return current
+    if current >= 1:
+        _backup_before_migration(conn, current)
     with transaction(conn):
         conn.execute(
             "CREATE TABLE IF NOT EXISTS schema_version "

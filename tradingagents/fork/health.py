@@ -29,7 +29,8 @@ _CATEGORIES = frozenset({
     "cli_missing", "cli_error", "timeout", "not_logged_in", "not_subscription", "unparseable", "expired",
     "api_key_in_use", "unreachable", "refresh_failed", "live_failed", "doctor_error", "store_error",
 })
-_WARNING_CATEGORIES = frozenset({"api_key_in_environment", "untested_cli_version"})
+_WARNING_CATEGORIES = frozenset(
+    {"api_key_in_environment", "untested_cli_version", "grok_reauth_recommended"})
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,9 @@ def _warnings(raw: object) -> list[dict]:
         if item["category"] == "api_key_in_environment":
             names = [n for n in item.get("names") or [] if n in doctor.WATCHED_VARS]
             out.append({"category": "api_key_in_environment", "names": names})
+        elif item["category"] == "grok_reauth_recommended":
+            out.append({"category": "grok_reauth_recommended", "since": _iso(item.get("since")),
+                        "action": "run `grok login`"})
         else:
             name = item.get("name")
             out.append({"category": "untested_cli_version", "name": name if name in PROVIDERS else "unknown",
