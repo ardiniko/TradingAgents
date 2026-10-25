@@ -460,6 +460,11 @@ def run_group(argv: list[str], *, env: dict[str, str], timeout: float, stdout: A
     except BaseException:
         kill_group(proc, grace)
         raise
+    # a grandchild that outlived the leader must not outlive the run (like x_grok._run_group)
+    pid = getattr(proc, "pid", None)   # test doubles may not carry one
+    if pid:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(pid, signal.SIGKILL)
     return ("ok" if rc == 0 else "failed"), rc
 
 
