@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 3% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
+Overall: 6% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -15,7 +15,7 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
   - Accept: in every non-integration test, `shutil.which()` for `claude`, `grok` and `codex` resolves into `tests/fork/fakes/bin`, and a subprocess call to a real binary path (e.g. `~/.local/bin/claude`) raises `RealCLIBlocked`.
   - Accept: the fake `claude` and fake `grok` replay canned JSON chosen by env `FAKE_CLI_SCRIPT`. They append argv + stdin to `$FAKE_CLI_LOG`. With `--json-schema` they return `structured_output` (claude) / JSON `text` (grok), in the shapes measured on 2026-10-25 (see DECISIONS #9).
   - Accept: the full suite still passes (≥1361 passed, 0 failed), and `tests/conftest.py` changes by exactly one line.
-- [~] T0.2 Offline E2E of one analysis run · slice B · owns: tests/e2e/**, pyproject.toml ([tool.pytest] markers/addopts only) · deps: — · ETA 1h30 · attempts 0
+- [x] T0.2 Offline E2E of one analysis run · slice B · owns: tests/e2e/**, pyproject.toml ([tool.pytest] markers/addopts only) · deps: — · ETA 1h30 · attempts 0
   - Accept: `uv run pytest -m e2e` runs the real CLI entry (`tradingagents --ticker AAPL --date 2026-10-01 --save --no-show`) through the full upstream graph. It uses a scripted tool-calling fake chat model and recorded vendor fixtures under `tests/e2e/fixtures/`, and opens no sockets (the existing `_no_network` fixture stays active).
   - Accept: it asserts the report tree, `complete_report.html` and a parsed final rating exist under a tmp results dir.
   - Accept: an `e2e` marker is registered. The default run excludes it (`-m "not integration and not e2e"`). The e2e run takes < 60s.
