@@ -46,7 +46,7 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
 ## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: active
 Milestone: one analysis runs on ChatGPT + Claude + Grok subscriptions with a per-role map, capability checks, fallback and usage accounting.
 Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off (auth-adjacent) → tag v0.2.0
-- [ ] T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged · slice A · owns: every file PR #1564 touches (tradingagents/llm_clients/*claude_code*, tradingagents/llm_clients/factory.py, its tests) · deps: T0.1 · ETA 45m · attempts 0
+- [~] T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged · slice A · owns: every file PR #1564 touches (tradingagents/llm_clients/*claude_code*, tradingagents/llm_clients/factory.py, its tests) · deps: T0.1 · ETA 45m · attempts 0
   - Accept: `git fetch upstream pull/1564/head:upstream/pr-1564`, then cherry-pick its commits with no content changes beyond conflict resolution (listed in the commit message). Record the head SHA in the commit message.
   - Accept: the PR's own tests pass inside the PATH sandbox (fake claude), and the full suite is green.
 - [ ] T1.2 Role map, `llm_for(role)` seam, capability validation, fork provider registry · slice A · owns: tradingagents/fork/__init__.py, tradingagents/fork/roles.py, tradingagents/fork/config.py, tradingagents/fork/errors.py, tradingagents/fork/providers/registry.py, tradingagents/llm_clients/factory.py (one hook line), tradingagents/graph/setup.py, tradingagents/graph/trading_graph.py, tests/fork/test_roles.py · deps: T1.1 · ETA 1h30 · attempts 0
