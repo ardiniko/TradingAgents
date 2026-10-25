@@ -208,8 +208,9 @@ class UsageRecorder:
                                                   "fallback_from": None, "by_provider": {},
                                                   "total_tokens": 0, "status": None, "reason": None})
             part = entry["by_provider"].setdefault(provider, {"model": model, **_blank()})
+            counter = "calls" if status == "ok" else "failures"   # calls = successful invocations
             for target in (entry, part):
-                target["calls"] += 1
+                target[counter] += 1
                 target["wall_ms"] += wall_ms
                 target["input_tokens"] += tokens_in
                 target["output_tokens"] += tokens_out

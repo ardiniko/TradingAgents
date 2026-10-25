@@ -46,9 +46,8 @@ from tradingagents.dataflows.symbols import crypto_base
 from tradingagents.fork import asset_class, profiles, watchlist
 from tradingagents.fork.doctor import TESTED_GROK_VERSION
 from tradingagents.fork.paths import fork_home
-from tradingagents.fork.providers.grok_build import isolate_env
 from tradingagents.fork.sentiment import apewisdom
-from tradingagents.fork.sentiment.x_grok import VERSION_TIMEOUT, run_cli
+from tradingagents.fork.sentiment.x_grok import _grok_version, run_cli
 
 logger = logging.getLogger(__name__)
 
@@ -196,17 +195,6 @@ def _json_object(text: str) -> object:
 
 def _grok_bin() -> str | None:
     return os.environ.get("GROK_BIN") or shutil.which("grok")
-
-
-def _grok_version(grok_bin: str) -> str | None:
-    with contextlib.suppress(OSError, subprocess.SubprocessError):
-        done = subprocess.run(
-            [grok_bin, "--version"], capture_output=True, text=True, timeout=VERSION_TIMEOUT,
-            stdin=subprocess.DEVNULL, env=isolate_env(os.environ),
-        )
-        match = re.search(r"\b\d+\.\d+\.\d+\b", done.stdout or "") if done.returncode == 0 else None
-        return match.group(0) if match else None
-    return None
 
 
 def fetch_x_buzz(day: str) -> tuple[SourceResult, list[BuzzItem]]:
