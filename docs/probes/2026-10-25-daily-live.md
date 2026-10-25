@@ -30,3 +30,12 @@ Ratings (2026-10-23): NVDA, AAPL, MSFT Overweight; SPY, QQQ, TSLA, AMZN, BTC-USD
 - `scripts/install-timer.sh` was run from the main checkout. `systemctl --user list-timers` shows the next run at **Mon 2026-10-26 12:00:00 GMT** (08:00 America/New_York).
 - Service: `uv run --project <repo> tradingagents daily --trigger timer`.
 - Linger is **off**, so the timer fires only while the owner is logged in. Enabling linger is the owner's choice: `loginctl enable-linger x`.
+
+## systemd PATH proof (Phase 3 gate must-fix #2)
+Command: `systemd-run --user --wait --pipe -p WorkingDirectory=<repo> -p Environment=PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin -p Environment=TRADINGAGENTS_NO_UPDATE_CHECK=1 /usr/bin/uv run --no-sync tradingagents doctor`. Result: exit 0.
+- chatgpt: OK, logged in.
+- claude: OK, `/home/x/.local/bin/claude` 2.1.310, logged in.
+- grok: OK, `/home/x/.local/bin/grok` 1.0.70, logged in, estimated expiry 2026-11-01T07:39:43Z.
+- overall: OK.
+
+All three subscriptions resolve under the unit's minimal PATH; nothing depends on fish config, nvm, bun or npm-global.

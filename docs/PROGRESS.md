@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 Phase 3 gate round 1: advisor PASS WITH FIXES (DECISIONS #50) → T3.8 + T3.9 (running), T3.10 release worktree (main ops). The systemd PATH proof is done (doctor OK inside systemd-run, recorded in docs/probes/2026-10-25-daily-live.md).
 - 2026-10-25 T2.12 merged: record_external non-ok → failures; child_env + claude scrub drop ANTHROPIC_* and CLAUDE_CODE_USE_* (keep OAUTH_TOKEN/CONFIG_DIR); scan uses x_grok._grok_version. Verified directly → v0.3.2.
 - 2026-10-25 T2.11 merged: try/finally refresh check, restore via os.replace into ~/.grok/auth.json (never opened), marker + grok_reauth_recommended warning (DECISIONS #49). 2004 passed, e2e 19, ruff clean; doctor OK → v0.3.1.
 - 2026-10-25 Phase 2 gate PASS (advisor round 2) → v0.3.0. Phase 3 tester 8/8 PASS (docs/screenshots/phase-3/evidence.txt, digest.png); Phase 3 advisor sign-off next. Follow-ups T2.11 (running) + T2.12.
