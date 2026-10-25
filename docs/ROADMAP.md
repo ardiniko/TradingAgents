@@ -11,15 +11,15 @@ All new code lives under `tradingagents/fork/`, `tests/fork/`, `tests/e2e/`, `sc
 ## Phase 0 — Baseline & offline harness · branch phase/0-baseline · ETA 3h · status: active
 Milestone: the suite stays green under uv, an offline E2E drives one full analysis, real subscription CLIs can never run in tests, and live probe numbers are recorded.
 Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develop, tag v0.1.0
-- [ ] T0.1 PATH sandbox + fake subscription CLIs · slice A · owns: tests/fork/__init__.py, tests/fork/sandbox.py, tests/fork/fakes/**, tests/fork/test_sandbox.py, tests/conftest.py (one line) · deps: — · ETA 45m · attempts 0
+- [~] T0.1 PATH sandbox + fake subscription CLIs · slice A · owns: tests/fork/__init__.py, tests/fork/sandbox.py, tests/fork/fakes/**, tests/fork/test_sandbox.py, tests/conftest.py (one line) · deps: — · ETA 45m · attempts 0
   - Accept: in every non-integration test, `shutil.which()` for `claude`, `grok` and `codex` resolves into `tests/fork/fakes/bin`, and a subprocess call to a real binary path (e.g. `~/.local/bin/claude`) raises `RealCLIBlocked`.
   - Accept: the fake `claude` and fake `grok` replay canned JSON chosen by env `FAKE_CLI_SCRIPT`. They append argv + stdin to `$FAKE_CLI_LOG`. With `--json-schema` they return `structured_output` (claude) / JSON `text` (grok), in the shapes measured on 2026-10-25 (see DECISIONS #9).
   - Accept: the full suite still passes (≥1361 passed, 0 failed), and `tests/conftest.py` changes by exactly one line.
-- [ ] T0.2 Offline E2E of one analysis run · slice B · owns: tests/e2e/**, pyproject.toml ([tool.pytest] markers/addopts only) · deps: — · ETA 1h30 · attempts 0
+- [~] T0.2 Offline E2E of one analysis run · slice B · owns: tests/e2e/**, pyproject.toml ([tool.pytest] markers/addopts only) · deps: — · ETA 1h30 · attempts 0
   - Accept: `uv run pytest -m e2e` runs the real CLI entry (`tradingagents --ticker AAPL --date 2026-10-01 --save --no-show`) through the full upstream graph. It uses a scripted tool-calling fake chat model and recorded vendor fixtures under `tests/e2e/fixtures/`, and opens no sockets (the existing `_no_network` fixture stays active).
   - Accept: it asserts the report tree, `complete_report.html` and a parsed final rating exist under a tmp results dir.
   - Accept: an `e2e` marker is registered. The default run excludes it (`-m "not integration and not e2e"`). The e2e run takes < 60s.
-- [ ] T0.3 Subscription probe script + recorded numbers · slice C · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py, docs/probes/** · deps: — · ETA 45m · attempts 0
+- [~] T0.3 Subscription probe script + recorded numbers · slice C · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py, docs/probes/** · deps: — · ETA 45m · attempts 0
   - Accept: `uv run python scripts/probe_subscriptions.py` (no flag) prints the planned argv only. Its JSON parsers for `claude -p` and `grok -p` output are unit-tested on recorded samples.
   - Accept: `--live` makes ≤6 cheap calls:
     - isolated `claude -p` with haiku, plain and with `--json-schema`;
@@ -28,7 +28,7 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
     - one tiny `chatgpt` call.
   - Accept: `--live` writes `docs/probes/<date>.md` with argv, wall ms, tokens, and whether the X tools actually ran (from grok JSON). No tokens or credentials appear in the file.
   - Accept: the live run is executed once by the builder (a few cents of subscription quota), and its findings decide the X allowlist used in T2.1.
-- [ ] T0.4 FORK.md entry point · slice D · owns: FORK.md · deps: — · ETA 20m · attempts 0
+- [~] T0.4 FORK.md entry point · slice D · owns: FORK.md · deps: — · ETA 20m · attempts 0
   - Accept: FORK.md covers the fork's purpose, the three subscription logins (`claude` login, `grok login`, `tradingagents login chatgpt`), "subscriptions only, never API keys or token proxies", the upstream sync policy, and links to docs/. README.md is not modified.
 
 ## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: todo
