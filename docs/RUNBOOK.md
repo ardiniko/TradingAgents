@@ -35,11 +35,23 @@ None. `compose.yaml` holds only a placeholder so `factory preflight` doesn't sta
 | Paid API keys | — | none, by design | do not add |
 
 ## Deploy (owner sign-off required for production)
-No deploy target. The "deploy" is the systemd user timer on this PC:
-- install (owner, T3.7): `scripts/install-timer.sh`, then `systemctl --user list-timers | grep tradingagents`
-- logs: `journalctl --user -u tradingagents-daily.service -n 200`
-- uninstall: `scripts/install-timer.sh --uninstall`
-The timer fires Mon–Fri 08:00 America/New_York (`Persistent=true` catches up after sleep). NYSE holidays exit early.
+No deploy target. The "deploy" is the systemd user timer on this PC. **It runs from a pinned release clone, never the dev checkout** (DECISIONS #50, #51):
+- current release: `~/.tradingagents/release/<tag>/`. It is a standalone `git clone`, with `.env` symlinked to the dev repo's `.env`, and `.venv` from `uv sync --frozen`. Run `systemctl --user cat tradingagents-daily.service` to see which one is live.
+- **roll forward** to a new tag `vX.Y.Z`:
+  ```
+  R=~/.tradingagents/release/vX.Y.Z
+  git clone --branch vX.Y.Z --no-tags ~/Documents/MYAPPS/TRADING/TradingAgents "$R"
+  ln -s ~/Documents/MYAPPS/TRADING/TradingAgents/.env "$R/.env"
+  (cd "$R" && uv sync --frozen && scripts/install-timer.sh)
+  systemd-run --user --wait --pipe -p WorkingDirectory=$R -p Environment=PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin \
+    /usr/bin/uv run --no-sync --project $R tradingagents daily --dry-run --force --trigger timer   # must exit 0
+  ```
+- **roll back**: `(cd ~/.tradingagents/release/<previous tag> && scripts/install-timer.sh)`. Keep the previous clone until the new one has run green once. A migration takes a DB backup first (`decisions.db.v<N>.bak`); restore it only if the old release can't read the new schema.
+- logs: `journalctl --user -u tradingagents-daily.service -n 200`, plus per-ticker logs in `~/.tradingagents/fork/logs/daily-<date>/`.
+- uninstall: `scripts/install-timer.sh --uninstall` (from any clone).
+- linger: off by default, so the timer fires only while you are logged in. `loginctl enable-linger $USER` makes it fire when logged out (owner choice).
+
+The timer fires Mon–Fri 08:00 America/New_York (`Persistent=true` catches up after sleep). NYSE holidays exit early, a date already done is skipped, and the run has a 3h30m deadline.
 
 ## Recover
 - **Grok expired** (dashboard banner, or a `degraded: grok_unavailable` run): `grok login`, then `uv run tradingagents doctor`.
