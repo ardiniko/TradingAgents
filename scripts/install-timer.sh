@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install / remove the TradingAgents daily systemd user timer.
-#   install-timer.sh [--dry-run | --uninstall | --print-next]
+#   install-timer.sh [--dry-run | --uninstall | --print-next] [--allow-no-env]
+# Install refuses (exit 2) without <repo>/.env and <repo>/.venv; --allow-no-env is for tests only.
 # Env: TA_SYSTEMD_USER_DIR overrides ~/.config/systemd/user (tests).
 # Never enables lingering: that is an owner choice; we only report it.
 set -euo pipefail
@@ -14,20 +15,23 @@ tpl="$here/systemd"
 unit_dir="${TA_SYSTEMD_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}"
 
 mode=install
-case "${1:-}" in
-    "") ;;
-    --dry-run) mode=dry ;;
-    --uninstall) mode=uninstall ;;
-    --print-next) mode=next ;;
-    -h | --help)
-        sed -n '2,5p' "$0"
-        exit 0
-        ;;
-    *)
-        echo "unknown argument: $1" >&2
-        exit 2
-        ;;
-esac
+allow_no_env=0
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) mode=dry ;;
+        --uninstall) mode=uninstall ;;
+        --print-next) mode=next ;;
+        --allow-no-env) allow_no_env=1 ;; # tests only: skip the .env / .venv pre-flight
+        -h | --help)
+            sed -n '2,6p' "$0"
+            exit 0
+            ;;
+        *)
+            echo "unknown argument: $arg" >&2
+            exit 2
+            ;;
+    esac
+done
 
 render() { # $1 = template file
     local content
@@ -85,6 +89,18 @@ if [ "$mode" = dry ]; then
     render "$tpl/$TIMER"
     linger_note
     exit 0
+fi
+
+# Pre-flight: the unit runs `uv run --no-sync` against this checkout (a pinned release worktree).
+if [ "$allow_no_env" -eq 0 ]; then
+    if [ ! -f "$repo/.env" ]; then
+        echo "refusing to install: $repo/.env is missing. Without it the fork is off and every ticker would record nothing." >&2
+        exit 2
+    fi
+    if [ ! -d "$repo/.venv" ]; then
+        echo "refusing to install: $repo/.venv is missing. Run 'uv sync --frozen' in $repo first (the unit uses --no-sync)." >&2
+        exit 2
+    fi
 fi
 
 mkdir -p "$unit_dir"
