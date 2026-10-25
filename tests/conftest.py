@@ -133,3 +133,4 @@ def _isolate_config():
     config_module._config = copy.deepcopy(default_config.DEFAULT_CONFIG)
     yield
     config_module._config = copy.deepcopy(default_config.DEFAULT_CONFIG)
+from tests.fork.sandbox import _cli_sandbox  # noqa: E402,F401  autouse fake-CLI sandbox
