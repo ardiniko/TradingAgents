@@ -64,7 +64,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: the PR's `RuntimeError` messages (which embed stderr/stdout tails) never reach logs or tracked files unfiltered. The fork wrapper maps them to typed errors carrying return code + category only (MISTAKES #19). A missing binary (`OSError`/`RuntimeError` from the lookup) → `ProviderAuthError("claude CLI not found")`.
   - Accept: `claude -p` JSON errors map to typed errors: `is_error` with a rate-limit text/subtype → `ProviderRateLimited`, not logged in → `ProviderAuthError`, anything else → `ProviderError`.
   - Accept: an `-m integration` test makes one live haiku call and asserts ≤2k cache-creation tokens.
-- [~] T1.4 grok_build provider (text + JSON schema, no tools) · slice C · owns: tradingagents/fork/providers/grok_build.py, tradingagents/fork/providers/__init__.py, tests/fork/test_grok_build.py · deps: T1.2 · ETA 1h30 · attempts 0
+- [x] T1.4 grok_build provider (text + JSON schema, no tools) · slice C · owns: tradingagents/fork/providers/grok_build.py, tradingagents/fork/providers/__init__.py, tests/fork/test_grok_build.py · deps: T1.2 · ETA 1h30 · attempts 0
   - Accept: the LangChain `BaseChatModel` supports:
     - `invoke` returning text;
     - `with_structured_output(PydanticModel)` via `--json-schema`, parsing `structured_output` or else JSON `text`, and raising `ProviderError` when the output is invalid.
