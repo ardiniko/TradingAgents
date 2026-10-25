@@ -1,8 +1,13 @@
 """Forward scoring (T5.1, SPEC flow 6): settle each decision against what the market did next.
 
-For a decision on ``trade_date`` and a horizon of h trading days, once the horizon date has
-passed (strictly before ``as_of``) we record the return from the decision close to the horizon
-close, the benchmark's return over the same dates, the excess, and whether the call was right.
+Honest timing (T5.6): a decision's entry is the FIRST daily close strictly after its ``decided_at``
+(``trade_date`` is only the data date the analysis used). US: the XNYS session close; crypto: the
+00:00 UTC close, i.e. the next UTC date; non-US: the first weekday after the decided_at UTC date.
+Horizons h in {1,5,20} count from the entry session (XNYS sessions / calendar days / weekdays). A
+horizon is due once its close has happened (date < as_of, or equal and past the close). US and
+crypto need the exact entry/horizon closes and exact benchmark dates, else ``no_exact_price``; only
+the non-US weekday fallback tolerates up to 5 stale days. ``as_of`` may not be later than today in
+New York. The Hold band is base x sqrt(h) (see ``HOLD_BASE``).
 
 Calendars: XNYS sessions for US equities/ETFs; calendar days for crypto; every other market
 (regional, ``non_us_equity``) falls back to plain weekdays (no regional holiday calendar), so a
@@ -24,11 +29,12 @@ Hold -> |excess| < 1%; any other rating -> NULL.
 from __future__ import annotations
 
 import logging
+import math
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from tradingagents.fork import store
@@ -37,7 +43,14 @@ logger = logging.getLogger(__name__)
 
 NY = ZoneInfo("America/New_York")
 HORIZONS = (1, 5, 20)
-HOLD_BAND = 0.01
+US_CLASSES = ("us_equity", "us_etf")
+EXACT_CLASSES = (*US_CLASSES, "crypto")   # exact-date prices; everything else may be a few days stale
+# Hold hit band = base x sqrt(horizon): a flat call must stay inside the move a random walk makes
+# over that horizon. base 1% for equities/ETFs (every non-crypto class), 3% for crypto (including
+# crypto scored against CASH). h=1/5/20 -> equities 1.00%/2.24%/4.47%, crypto 3.00%/6.71%/13.42%.
+# Buy/Overweight (excess > 0) and Sell/Underweight (excess < 0) do not depend on either.
+HOLD_BASE = 0.01
+HOLD_BASE_CRYPTO = 0.03
 MAX_STALE_DAYS = 5          # a close older than this, relative to its target date, is "no price"
 LOOKBACK_DAYS = 10          # fetch window before the earliest trade date, to find a close <= it
 CASH = "CASH"              # bench_ticker recorded when a symbol is its own benchmark
@@ -72,6 +85,78 @@ def _weekday_offset(base: date, n: int) -> date:
     return d
 
 
+def _parse_utc(text: str) -> datetime:
+    moment = datetime.fromisoformat(str(text).strip().replace("Z", "+00:00"))
+    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+
+
+def _xnys():
+    import exchange_calendars as xcals
+
+    return xcals.get_calendar("XNYS")
+
+
+def entry_date(decided_at: datetime, asset_class: str) -> date:
+    """Date of the first daily close strictly after ``decided_at`` (aware datetime).
+
+    US equities/ETFs: the XNYS session close (16:00 America/New_York, early closes honoured).
+    Crypto: the 00:00 UTC daily close, so always the next UTC date. Everything else: the first
+    weekday whose date is after the UTC date of the decision (the local close time is unknown, so
+    this never reuses a close that may already have happened). The decision's ``trade_date`` is
+    only the data date the analysis used; it plays no part here.
+    """
+    decided = decided_at.astimezone(UTC)
+    if asset_class == "crypto":
+        return decided.date() + timedelta(days=1)
+    if asset_class in US_CLASSES:
+        try:
+            import pandas as pd
+
+            cal = _xnys()
+            session = cal.date_to_session(pd.Timestamp(decided.astimezone(NY).date() - timedelta(days=1)),
+                                          direction="next")
+            while cal.session_close(session).to_pydatetime() <= decided:
+                session = cal.next_session(session)
+            return session.date()
+        except Exception:   # noqa: BLE001 - calendar bounds / import trouble: weekdays at 16:00 NY
+            logger.warning("exchange calendar unavailable, using weekdays")
+            day = decided.astimezone(NY).date()
+            while day.weekday() >= 5 or datetime.combine(day, time(16), NY) <= decided:
+                day += timedelta(days=1)
+            return day
+    day = decided.date() + timedelta(days=1)
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    return day
+
+
+def horizon_from_entry(entry: date, horizon: int, asset_class: str) -> date:
+    """The date h sessions after the entry session (crypto: h calendar days; non-US: h weekdays)."""
+    if asset_class == "crypto":
+        return entry + timedelta(days=horizon)
+    if asset_class in US_CLASSES:
+        try:
+            import pandas as pd
+
+            return _xnys().session_offset(pd.Timestamp(entry), horizon).date()
+        except Exception:   # noqa: BLE001
+            logger.warning("exchange calendar unavailable, using weekdays")
+    return _weekday_offset(entry, horizon)
+
+
+def _close_complete(day: date, asset_class: str) -> datetime:
+    """The moment the bar dated ``day`` is final: the session close (US), the end of the UTC day
+    (crypto: the bar labelled D runs through D 24:00Z), end of the calendar day (non-US)."""
+    if asset_class in US_CLASSES:
+        try:
+            import pandas as pd
+
+            return _xnys().session_close(pd.Timestamp(day)).to_pydatetime()
+        except Exception:   # noqa: BLE001
+            return datetime.combine(day, time(16), NY).astimezone(UTC)
+    return datetime.combine(day + timedelta(days=1), time(0), UTC)
+
+
 def horizon_date(trade_date: date, horizon: int, asset_class: str) -> date:
     """The date h trading days after ``trade_date`` (crypto: h calendar days)."""
     if asset_class == "crypto":
@@ -89,7 +174,14 @@ def horizon_date(trade_date: date, horizon: int, asset_class: str) -> date:
     return _weekday_offset(trade_date, horizon)
 
 
-def is_hit(rating: str | None, excess: float | None) -> bool | None:
+def hold_band(horizon: int = 1, asset_class: str | None = None) -> float:
+    """Half-width of the Hold hit band: ``HOLD_BASE`` (1% equities/ETFs, 3% crypto) x sqrt(h)."""
+    base = HOLD_BASE_CRYPTO if asset_class == "crypto" else HOLD_BASE
+    return base * math.sqrt(horizon)
+
+
+def is_hit(rating: str | None, excess: float | None, horizon: int = 1,
+           asset_class: str | None = None) -> bool | None:
     if excess is None:
         return None
     key = (rating or "").strip().lower()
@@ -98,7 +190,7 @@ def is_hit(rating: str | None, excess: float | None) -> bool | None:
     if key in SELL:
         return excess < 0
     if key == "hold":
-        return abs(excess) < HOLD_BAND
+        return abs(excess) < hold_band(horizon, asset_class)
     return None
 
 
@@ -113,7 +205,17 @@ def _close_on_or_before(series: Mapping[date, float], target: date) -> tuple[dat
     return day, float(series[day])
 
 
+def _close_on(series: Mapping[date, float], target: date) -> tuple[date, float] | None:
+    """The close dated exactly ``target``, else None (no staleness allowed)."""
+    value = series.get(target)
+    return (target, float(value)) if value and value > 0 else None
+
+
 # --- the pass --------------------------------------------------------------------------------
+
+class FutureAsOfError(ValueError):
+    """``as_of`` is later than today in America/New_York."""
+
 
 @dataclass
 class Result:
@@ -170,42 +272,54 @@ def _benchmark(ticker: str, asset_class: str, config: Mapping) -> str:
 
 def settle(conn: sqlite3.Connection, *, as_of: date | str | None = None, horizons=HORIZONS,
            price_fn: PriceFn | None = None, dry_run: bool = False, config: Mapping | None = None,
-           classify_fn: Callable[[str], str] | None = None) -> Result:
-    """Settle every decision (shadow too) whose horizon date is before ``as_of``."""
+           classify_fn: Callable[[str], str] | None = None, now: datetime | None = None) -> Result:
+    """Settle every decision (shadow too) whose horizon close has happened as of ``as_of``.
+
+    ``as_of`` defaults to today in New York and may not be later than it (FutureAsOfError).
+    ``now`` (aware, default the wall clock) decides whether a horizon falling on ``as_of`` itself
+    has closed yet.
+    """
     if config is None:
         from tradingagents.default_config import DEFAULT_CONFIG
         config = DEFAULT_CONFIG
-    as_of_day = (date.fromisoformat(str(as_of)) if as_of else datetime.now(NY).date())
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    today = now.astimezone(NY).date()
+    as_of_day = date.fromisoformat(str(as_of)) if as_of else today
+    if as_of_day > today:
+        raise FutureAsOfError(f"as_of {as_of_day} is later than today in New York ({today})")
     price_fn = price_fn or yahoo_prices
     result = Result(dry_run=dry_run)
 
-    # 1. due items: (decision, horizon, asset class, horizon date, benchmark)
+    # 1. due items: (decision, horizon, asset class, entry date, horizon date, benchmark)
     items = []
     for h in horizons:
         for d in store.unsettled_decisions(conn, h, as_of=as_of_day, include_shadow=True):
             try:
-                trade_day = date.fromisoformat(d.trade_date)
+                date.fromisoformat(d.trade_date)     # the analysis data date: kept, never scored from
+                decided = _parse_utc(d.decided_at)
             except ValueError:
-                result.skipped["bad_trade_date"] += 1
+                result.skipped["bad_date"] += 1
                 continue
             klass = _asset_class(d, classify_fn)
-            hdate = horizon_date(trade_day, h, klass)
-            if hdate >= as_of_day:
+            entry = entry_date(decided, klass)
+            hdate = horizon_from_entry(entry, h, klass)
+            closed = hdate < as_of_day or (hdate == as_of_day and now >= _close_complete(hdate, klass))
+            if not closed:
                 result.skipped["not_due"] += 1
                 continue
             bench = _benchmark(d.ticker, klass, config)
             if _norm(bench) == _norm(d.ticker):
                 bench = CASH
-            items.append((d, h, trade_day, klass, hdate, bench))
+            items.append((d, h, entry, klass, hdate, bench))
 
     # 2. one price fetch per ticker over the widest window needed
     spans: dict[str, list[date]] = {}
-    for d, _h, trade_day, _k, hdate, bench in items:
+    for d, _h, entry, _k, hdate, bench in items:
         for t in (d.ticker, bench):
             if t == CASH:
                 continue
-            lo, hi = spans.setdefault(t, [trade_day, hdate])
-            spans[t] = [min(lo, trade_day), max(hi, hdate)]
+            lo, hi = spans.setdefault(t, [entry, hdate])
+            spans[t] = [min(lo, entry), max(hi, hdate)]
     prices: dict[str, Mapping[date, float] | None] = {}
     for t, (lo, hi) in spans.items():
         try:
@@ -215,27 +329,34 @@ def settle(conn: sqlite3.Connection, *, as_of: date | str | None = None, horizon
             prices[t] = None
 
     # 3. score
-    for d, h, trade_day, _klass, hdate, bench in items:
+    for d, h, entry, klass, hdate, bench in items:
         own = prices.get(d.ticker)
         ref = None if bench == CASH else prices.get(bench)
         if own is None or (bench != CASH and ref is None):
             result.skipped["price_error"] += 1
             continue
-        c0, c1 = _close_on_or_before(own, trade_day), _close_on_or_before(own, hdate)
+        exact = klass in EXACT_CLASSES
+        if exact:    # US / crypto: the very entry and horizon closes, no staleness
+            c0, c1 = _close_on(own, entry), _close_on(own, hdate)
+        else:        # non-US weekday fallback: a local holiday may leave the close up to 5 days stale
+            c0, c1 = _close_on_or_before(own, entry), _close_on_or_before(own, hdate)
         if c0 is None or c1 is None or c1[0] <= c0[0]:
-            result.skipped["no_price"] += 1
+            result.skipped["no_exact_price" if exact else "no_price"] += 1
             continue
         if bench == CASH:
             bench_ret = 0.0
         else:
-            b0, b1 = _close_on_or_before(ref, c0[0]), _close_on_or_before(ref, c1[0])
+            if exact:
+                b0, b1 = _close_on(ref, c0[0]), _close_on(ref, c1[0])
+            else:
+                b0, b1 = _close_on_or_before(ref, c0[0]), _close_on_or_before(ref, c1[0])
             if b0 is None or b1 is None or b1[0] <= b0[0]:
-                result.skipped["no_bench_price"] += 1
+                result.skipped["no_exact_price" if exact else "no_bench_price"] += 1
                 continue
             bench_ret = b1[1] / b0[1] - 1
         ret = c1[1] / c0[1] - 1
         excess = ret - bench_ret
-        hit = is_hit(d.rating, excess)
+        hit = is_hit(d.rating, excess, h, klass)
         if not dry_run:
             try:
                 store.add_settlement(conn, decision_id=d.id, horizon_days=h, close_at_decision=c0[1],

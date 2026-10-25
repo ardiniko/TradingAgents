@@ -169,6 +169,19 @@ def test_record_analysis_writes_main_and_shadow_rows(fake):
         conn.close()
 
 
+def test_shadow_shares_the_main_decisions_decided_at(fake, monkeypatch):
+    from itertools import count
+
+    from tradingagents.fork.store import api
+
+    ticks = count()   # every stamp differs, so a shadow that stamps itself cannot match the main row
+    monkeypatch.setattr(api, "now_iso", lambda: f"2026-10-25T08:00:{next(ticks):02d}")
+    recorder.record_analysis(cfg(), "AAPL", "2026-10-23", STATE)
+    main, shadowed = rows("SELECT * FROM decisions ORDER BY id")
+    assert main["shadow"] == 0 and shadowed["shadow"] == 1
+    assert main["decided_at"] == shadowed["decided_at"]
+
+
 def test_env_activation(fake, monkeypatch):
     monkeypatch.setenv(shadow.ENV_SHADOW_PM, "shadowp:envm")
     recorder.record_analysis({}, "AAPL", "2026-10-01", STATE)

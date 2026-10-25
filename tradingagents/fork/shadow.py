@@ -121,11 +121,22 @@ def _shadow_usage(cache: dict, final_state: Mapping) -> dict | None:
     return {**data, "roles": roles} if roles else None
 
 
+def _main_decided_at(conn, run_id: int, ticker: str, trade_date: str) -> str | None:
+    """``decided_at`` of the newest non-shadow decision of this run/ticker/trade date, if any."""
+    row = conn.execute(
+        "SELECT decided_at FROM decisions WHERE run_id = ? AND ticker = ? AND trade_date = ? AND shadow = 0 "
+        "ORDER BY id DESC LIMIT 1", (run_id, ticker, str(trade_date))).fetchone()
+    return row[0] if row else None
+
+
 def record_shadow(conn, store, *, config: Mapping, environ: Mapping[str, str], run_id: int, ticker: str,
                   trade_date: str, final_state: Mapping, inputs_hash: str | None, asset_class: str | None,
-                  report_path: str | None, degraded_flags: list[str]) -> int | None:
+                  report_path: str | None, degraded_flags: list[str],
+                  decided_at: str | None = None) -> int | None:
     """Run the shadow PM and write its ``shadow=1`` decision row; returns its id, else None.
 
+    The shadow row carries the main decision's ``decided_at`` (passed in, else read from the main
+    row of the same run/ticker/trade date) so a main/shadow pair always shares one scoring entry.
     No-op when the shadow is off. Never raises.
     """
     try:
@@ -140,10 +151,11 @@ def record_shadow(conn, store, *, config: Mapping, environ: Mapping[str, str], r
     decision_id = None
     try:
         result = run_shadow_pm(config, final_state, spec, environ, cache=cache)
+        decided_at = decided_at or _main_decided_at(conn, run_id, ticker, trade_date)
         decision_id = store.add_decision(
             conn, run_id=run_id, ticker=ticker, trade_date=trade_date, rating=result.rating,
             thesis=result.thesis, asset_class=asset_class, report_path=report_path, inputs_hash=inputs_hash,
-            degraded_flags=degraded_flags, shadow=True,
+            degraded_flags=degraded_flags, shadow=True, decided_at=decided_at,
             role_map={ROLE: {"provider": spec.provider, "model": spec.model, "effort": spec.effort,
                              "fallback": []}})
     except Exception as exc:  # noqa: BLE001
