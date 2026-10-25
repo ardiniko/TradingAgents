@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 46% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 48% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -112,7 +112,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: grok's `scrub_env` drops every `XAI_*` var, not just `XAI_API_KEY`. A test covers it.
   - Accept: every typed error raised from a CLI failure has both `__cause__` and `__context__` free of raw CLI output (raise with `from None`, then clear `__context__`, e.g. by raising outside the except block). A test walks the chain.
   - Accept: probe (docs only, no model calls) whether grok loads user-level `~/.grok` config, MCP servers, hooks or instructions in headless mode, and whether a flag or env disables that without losing the login. Record the finding in the task report. If a safe switch exists, use it in the argv with a test; if not, note the residual risk.
-- [~] T1.13 Gate fix: live smoke passes for real · slice D · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.10, T1.11, T1.12 · ETA 20m · attempts 0
+- [x] T1.13 Gate fix: live smoke passes for real · slice D · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.10, T1.11, T1.12 · ETA 20m · attempts 0
   - Accept: after T1.10–T1.12 merge, `uv run pytest -m integration tests/integration/test_live_smoke.py -v` passes live once (green, not skipped). The raw pytest summary + fork_usage totals are saved to `docs/probes/2026-10-25-smoke-verified.md`, with no secrets. One live run; at most one rerun for an environment cause, recorded.
 
 ## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: todo

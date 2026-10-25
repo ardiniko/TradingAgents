@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T1.13 Gate fix: live smoke passes for real (v0.1.13)
 - T1.11 Gate fix: doctor tells subscription from API-billed login (v0.1.12)
 - T1.12 Gate fix: CLI provider hardening (v0.1.11)
 - T1.10 Gate fix: ChatGPT errors trigger fallback (v0.1.10)
