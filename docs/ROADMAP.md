@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 91% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 95% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -199,9 +199,9 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
   - Accept: order of work: health snapshot → scan → tickers in sequence, under the run lock. A second instance exits 3 with "already running".
   - Accept: one ticker's failure doesn't stop the rest. The run status is ok/degraded/failed.
   - Accept: the digest is written to `<fork home>/digests/YYYY-MM-DD.md` + `.html` (escaped). It holds rating, one-line thesis, change vs the previous decision, degraded flags, and calls/tokens/time per provider.
-- [ ] T3.6 Measured lean budget (live) · slice D · owns: tests/integration/test_daily_live.py, docs/probes/** · deps: T3.5 · ETA 45m · attempts 0
+- [x] T3.6 Measured lean budget (live) · slice D · owns: tests/integration/test_daily_live.py, docs/probes/** · deps: T3.5 · ETA 45m · attempts 0
   - Accept: a live lean `tradingagents daily` on a 2-ticker temp watchlist (`-m integration`, tmp fork home + tmp DB) is recorded in docs/probes. It confirms ≤10 min median per ticker, that Opus is used only for the PM, and that the digest + DB rows exist. (Profile code moved into T3.5.)
-- [ ] T3.7 Enable the daily timer after a green manual daily run (owner authorised 2026-10-25, DECISIONS #45) · slice — · owns: — · deps: T3.4, T3.5 · ETA 15m · attempts 0
+- [x] T3.7 Enable the daily timer after a green manual daily run (owner authorised 2026-10-25, DECISIONS #45) · slice — · owns: — · deps: T3.4, T3.5 · ETA 15m · attempts 0
   - Accept: one manual `tradingagents daily` run on the owner's starter watchlist (`~/.tradingagents/fork/watchlist.toml`: SPY, QQQ, NVDA, AAPL, MSFT, TSLA, AMZN, BTC-USD, ETH-USD) completes with a digest. Main then runs `scripts/install-timer.sh`, and `systemctl --user list-timers` shows the next run (Mon 08:00 America/New_York). Evidence goes to docs/probes/.
 
 ## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: active (stacked on phase/3-daily)
@@ -237,7 +237,7 @@ Design rules for every T4.x: a dense dark terminal look, using the builder's fro
   - Accept: a single worker runs each job as a CLI subprocess under the shared run lock. Jobs stay queued while the timer holds the lock. Progress shows via HTMX polling of the log tail.
   - Accept: cancelling a queued job → cancelled. Cancelling a running job → SIGTERM + cancelled. On restart, orphaned `running` jobs are marked failed.
   - Accept: a web E2E triggers an offline analysis (fake CLIs + fixtures) and sees it complete.
-- [~] T4.6 Ticker deep-dive: price chart with decision markers + sentiment panels · slice F · owns: tradingagents/fork/dashboard/routes/ticker_detail.py, tradingagents/fork/dashboard/templates/ticker_detail.html, tradingagents/fork/dashboard/static/vendor/lightweight-charts*, tradingagents/fork/dashboard/static/ticker.js, tradingagents/fork/dashboard/prices.py, tests/fork/test_dash_ticker_detail.py, tests/e2e/web/test_ticker_detail.py · deps: T4.2 · ETA 1h30 · attempts 0
+- [x] T4.6 Ticker deep-dive: price chart with decision markers + sentiment panels · slice F · owns: tradingagents/fork/dashboard/routes/ticker_detail.py, tradingagents/fork/dashboard/templates/ticker_detail.html, tradingagents/fork/dashboard/static/vendor/lightweight-charts*, tradingagents/fork/dashboard/static/ticker.js, tradingagents/fork/dashboard/prices.py, tests/fork/test_dash_ticker_detail.py, tests/e2e/web/test_ticker_detail.py · deps: T4.2 · ETA 1h30 · attempts 0
   - Accept: `/tickers/{symbol}/detail` shows these panels:
     - a candlestick chart from cached OHLCV (upstream data cache or yfinance through a server-side fetch, cached on disk, never from the browser), with markers at each decision date coloured by rating;
     - the X sentiment panel: score gauge, volume trend, themes, notable posts as escaped text + links with `rel="noopener noreferrer"`;
@@ -247,7 +247,7 @@ Design rules for every T4.x: a dense dark terminal look, using the builder's fro
   - Accept: the chart library is vendored (TradingView lightweight-charts, Apache-2.0, licence file kept). The page works with JS off for everything except the chart, which falls back to a table. Price-fetch failure → panel error state, not a 500.
 - [x] T4.7 Usage, quota & providers page · slice G · owns: tradingagents/fork/dashboard/routes/usage.py, tradingagents/fork/dashboard/templates/usage.html, tests/fork/test_dash_usage.py, tests/e2e/web/test_usage.py · deps: T4.1, T3.2 · ETA 1h · attempts 0
   - Accept: `/usage` shows per day and per provider (chatgpt, claude_code, grok_build, grok X fetch/buzz): calls, tokens in/out, wall time, fallbacks, failures by category. It has a 14-day sparkline per provider and the role → provider/model map in effect (from the fork config). Data comes from role_calls + x_payloads + scans in the decision DB. Empty state when no data.
-- [ ] T4.8 Home + cross-page polish · slice H · owns: tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/app.css, tests/e2e/web/conftest.py, tests/fork/test_dash_app.py, tests/e2e/web/test_home.py · deps: T4.4, T4.6 · ETA 1h · attempts 0
+- [~] T4.8 Home + cross-page polish · slice H · owns: tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/app.css, tests/e2e/web/conftest.py, tests/fork/test_dash_app.py, tests/e2e/web/test_home.py · deps: T4.4, T4.6 · ETA 1h · attempts 0
   - Accept: the home banner uses `routes.health.health_banner`, so `_health_view` and the T4.4 panel logic aren't duplicated. Watchlist cards show real sparklines from T4.6's price helper (last 30 sessions, server-side SVG), and cards link to `/tickers/{s}/detail`. Home shows today's digest link when one exists.
   - Accept: e2e screenshots are written only when `UPDATE_SCREENSHOTS=1`; otherwise they go to tmp. A normal e2e run must leave the git tree clean (currently every run rewrites docs/screenshots/phase-4/*.png).
   - Accept: a nav entry or link exists for every page (Reports, Jobs, Accuracy placeholder until T5.2). A visual pass at 1280 and 1920 shows no overflow or contrast issue, using the frontend-design skill.
