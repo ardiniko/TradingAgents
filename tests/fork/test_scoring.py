@@ -43,10 +43,11 @@ def conn():
     c.close()
 
 
-def decide(conn, ticker="AAA", rating="Buy", trade=TRADE, asset_class="us_equity", shadow=False):
+def decide(conn, ticker="AAA", rating="Buy", trade=TRADE, asset_class="us_equity", shadow=False,
+           decided_at=None):
     run = store.start_run(conn, "analysis", "cli")
     # decided the evening before trade_date, so the entry close (first close after) is trade_date's own
-    decided_at = f"{trade - timedelta(days=1)}T12:00:00"
+    decided_at = decided_at or f"{trade - timedelta(days=1)}T12:00:00"
     return store.add_decision(conn, run_id=run, ticker=ticker, trade_date=trade.isoformat(), rating=rating,
                               asset_class=asset_class, shadow=shadow, decided_at=decided_at)
 
@@ -62,13 +63,12 @@ def table():
 
 
 def test_horizon_dates():
-    assert scoring.horizon_date(TRADE, 1, "us_equity") == date(2026, 10, 6)
-    assert scoring.horizon_date(TRADE, 5, "us_etf") == date(2026, 10, 12)
-    assert scoring.horizon_date(date(2026, 10, 9), 1, "us_equity") == date(2026, 10, 12)   # Fri -> Mon
-    assert scoring.horizon_date(date(2026, 10, 10), 1, "us_equity") == date(2026, 10, 12)  # Sat -> Mon
-    assert scoring.horizon_date(date(2026, 11, 25), 1, "us_equity") == date(2026, 11, 27)   # Thanksgiving
-    assert scoring.horizon_date(date(2026, 10, 9), 1, "crypto") == date(2026, 10, 10)       # calendar days
-    assert scoring.horizon_date(date(2026, 10, 9), 1, "non_us_equity") == date(2026, 10, 12)  # weekdays
+    assert scoring.horizon_from_entry(TRADE, 1, "us_equity") == date(2026, 10, 6)
+    assert scoring.horizon_from_entry(TRADE, 5, "us_etf") == date(2026, 10, 12)
+    assert scoring.horizon_from_entry(date(2026, 10, 9), 1, "us_equity") == date(2026, 10, 12)   # Fri -> Mon
+    assert scoring.horizon_from_entry(date(2026, 11, 25), 1, "us_equity") == date(2026, 11, 27)   # Thanksgiving
+    assert scoring.horizon_from_entry(date(2026, 10, 9), 1, "crypto") == date(2026, 10, 10)       # calendar days
+    assert scoring.horizon_from_entry(date(2026, 10, 9), 1, "non_us_equity") == date(2026, 10, 12)  # weekdays
 
 
 @pytest.mark.parametrize("rating,excess,expected", [
@@ -149,7 +149,8 @@ def test_crypto_uses_calendar_days_and_btc_benchmark(conn):
     start = date(2026, 10, 1)
     t = {"ETH-USD": series(start, 40, lambda i: 100.0 + i, weekends=True),
          "BTC-USD": series(start, 40, lambda i: 1000.0 + 10 * i, weekends=True)}
-    decide(conn, ticker="ETH-USD", asset_class="crypto", trade=date(2026, 10, 9))   # Friday
+    # crypto enters on the bar of the decision's UTC date (Fri Oct 9), 1d = Saturday Oct 10
+    decide(conn, ticker="ETH-USD", asset_class="crypto", trade=date(2026, 10, 9), decided_at="2026-10-09T12:00:00")
     scoring.settle(conn, as_of=date(2026, 10, 11), horizons=(1,), price_fn=price_fn_for(t))
     (r,) = rows(conn)
     assert r["bench_ticker"] == "BTC-USD"
