@@ -113,8 +113,9 @@ def _classify(exc: BaseException) -> str:
         return "rate_limited"
     if isinstance(exc, ValueError):
         return "invalid_symbol"
+    # upstream wraps transport failures as VendorUnavailableError("... request failed: <Type>")
     if isinstance(exc, (ConnectionError, TimeoutError, OSError)) or any(
-            k in name for k in ("connection", "timeout", "ssl", "dns", "network")):
+            k in name or k in text for k in ("connection", "timeout", "timed out", "ssl", "dns", "network")):
         return "network"
     return "unavailable"
 

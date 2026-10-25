@@ -488,7 +488,9 @@ def test_default_fetch_uses_upstreams_loader_and_trims_to_the_range(tmp_path, mo
 @pytest.mark.parametrize("raised,category", [
     ("NoMarketDataError", "no_data"),
     ("VendorUnavailableError:Yahoo Finance rate limited after 3 retries", "rate_limited"),
-    ("VendorUnavailableError:Yahoo Finance request failed: ConnectionError", "unavailable"),
+    ("VendorUnavailableError:Yahoo Finance request failed: ConnectionError", "network"),
+    ("VendorUnavailableError:Yahoo Finance request failed: ReadTimeout", "network"),
+    ("VendorUnavailableError:Yahoo Finance request failed: KeyError", "unavailable"),
 ])
 def test_default_fetch_maps_upstream_vendor_errors(tmp_path, monkeypatch, raised, category):
     from tradingagents.dataflows import errors

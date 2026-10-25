@@ -23,6 +23,7 @@
   function fail(message) {
     host.setAttribute("data-state", "error");
     if (stateEl) {
+      stateEl.className = "notice tone-warn td-chart-state";
       stateEl.textContent = message;
       stateEl.hidden = false;
     }
@@ -160,6 +161,7 @@
     if (hint) hint.hidden = false;
 
     chart.timeScale().fitContent();
+    if (stateEl) stateEl.hidden = true;
     box.classList.add("is-ready");
     host.setAttribute("data-state", "ready");
     host.setAttribute("data-bars", String(data.bars.length));
@@ -167,6 +169,12 @@
   }
 
   if (host.getAttribute("data-state") === "error") return;   // the server already explained why
+
+  if (stateEl) {
+    stateEl.className = "notice tone-info td-chart-state";
+    stateEl.textContent = "Loading chart";
+    stateEl.hidden = false;
+  }
 
   fetch(host.getAttribute("data-src"), { credentials: "same-origin", headers: { Accept: "application/json" } })
     .then(function (res) {
