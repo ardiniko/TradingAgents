@@ -13,6 +13,10 @@ Only prices dated on or before the horizon date are ever used (later bars in a p
 dropped), the table is append-only and idempotent (UNIQUE decision/horizon), and a missing price
 skips the item with a counted reason, never a crash.
 
+Self-benchmark (T5.5): when the resolved benchmark is the decision's own symbol (BTC-USD vs the
+crypto benchmark, SPY vs SPY), excess would always be 0 and no directional call could ever hit, so
+it is scored against cash instead: bench_ticker "CASH", bench_ret 0.0, excess = ret.
+
 Hit rules (``is_hit``): Buy/Overweight -> excess > 0; Sell/Underweight -> excess < 0;
 Hold -> |excess| < 1%; any other rating -> NULL.
 """
@@ -36,7 +40,8 @@ HORIZONS = (1, 5, 20)
 HOLD_BAND = 0.01
 MAX_STALE_DAYS = 5          # a close older than this, relative to its target date, is "no price"
 LOOKBACK_DAYS = 10          # fetch window before the earliest trade date, to find a close <= it
-BUY, SELL = ("buy", "overweight"), ("sell", "underweight")
+CASH = "CASH"              # bench_ticker recorded when a symbol is its own benchmark
+BUY, SELL =("buy", "overweight"), ("sell", "underweight")
 
 # (ticker, start, end) inclusive -> {bar date: close}
 PriceFn = Callable[[str, date, date], Mapping[date, float]]
@@ -152,6 +157,10 @@ def _asset_class(decision, classify_fn: Callable[[str], str] | None) -> str:
     return found if found in ac.ASSET_CLASSES else ac.US_EQUITY
 
 
+def _norm(ticker: str) -> str:
+    return (ticker or "").strip().upper()
+
+
 def _benchmark(ticker: str, asset_class: str, config: Mapping) -> str:
     from tradingagents.fork.asset_class import CRYPTO, CRYPTO_BENCHMARK
     from tradingagents.memory.settlement import resolve_benchmark
@@ -184,12 +193,17 @@ def settle(conn: sqlite3.Connection, *, as_of: date | str | None = None, horizon
             if hdate >= as_of_day:
                 result.skipped["not_due"] += 1
                 continue
-            items.append((d, h, trade_day, klass, hdate, _benchmark(d.ticker, klass, config)))
+            bench = _benchmark(d.ticker, klass, config)
+            if _norm(bench) == _norm(d.ticker):
+                bench = CASH
+            items.append((d, h, trade_day, klass, hdate, bench))
 
     # 2. one price fetch per ticker over the widest window needed
     spans: dict[str, list[date]] = {}
     for d, _h, trade_day, _k, hdate, bench in items:
         for t in (d.ticker, bench):
+            if t == CASH:
+                continue
             lo, hi = spans.setdefault(t, [trade_day, hdate])
             spans[t] = [min(lo, trade_day), max(hi, hdate)]
     prices: dict[str, Mapping[date, float] | None] = {}
@@ -202,20 +216,24 @@ def settle(conn: sqlite3.Connection, *, as_of: date | str | None = None, horizon
 
     # 3. score
     for d, h, trade_day, _klass, hdate, bench in items:
-        own, ref = prices.get(d.ticker), prices.get(bench)
-        if own is None or ref is None:
+        own = prices.get(d.ticker)
+        ref = None if bench == CASH else prices.get(bench)
+        if own is None or (bench != CASH and ref is None):
             result.skipped["price_error"] += 1
             continue
         c0, c1 = _close_on_or_before(own, trade_day), _close_on_or_before(own, hdate)
         if c0 is None or c1 is None or c1[0] <= c0[0]:
             result.skipped["no_price"] += 1
             continue
-        b0, b1 = _close_on_or_before(ref, c0[0]), _close_on_or_before(ref, c1[0])
-        if b0 is None or b1 is None or b1[0] <= b0[0]:
-            result.skipped["no_bench_price"] += 1
-            continue
+        if bench == CASH:
+            bench_ret = 0.0
+        else:
+            b0, b1 = _close_on_or_before(ref, c0[0]), _close_on_or_before(ref, c1[0])
+            if b0 is None or b1 is None or b1[0] <= b0[0]:
+                result.skipped["no_bench_price"] += 1
+                continue
+            bench_ret = b1[1] / b0[1] - 1
         ret = c1[1] / c0[1] - 1
-        bench_ret = b1[1] / b0[1] - 1
         excess = ret - bench_ret
         hit = is_hit(d.rating, excess)
         if not dry_run:
