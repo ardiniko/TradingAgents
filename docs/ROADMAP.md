@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 50% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 53% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -134,7 +134,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: `is_historical(trade_date)` → returns the `withheld` sentinel without calling grok.
   - Accept: auth, rate-limit or timeout errors → return the `unavailable` sentinel with a reason; never raise into the graph.
   - Accept: posts are wrapped as quoted data in the downstream prompt (test asserts the delimiter is present and instruction-like text inside is not executed as a prompt section).
-- [~] T2.2 Free retail sources: ApeWisdom + StockTwits + Reddit RSS + cashtag mapping · slice B · owns: tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/sentiment/retail.py, tradingagents/fork/sentiment/symbols.py, tests/fork/test_retail.py, tests/fork/test_symbols_cashtag.py · deps: T0.1 · ETA 1h30 · attempts 0
+- [x] T2.2 Free retail sources: ApeWisdom + StockTwits + Reddit RSS + cashtag mapping · slice B · owns: tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/sentiment/retail.py, tradingagents/fork/sentiment/symbols.py, tests/fork/test_retail.py, tests/fork/test_symbols_cashtag.py · deps: T0.1 · ETA 1h30 · attempts 0
   - Accept: the ApeWisdom client (`all-stocks`/`all-crypto` filters, rank, mentions, mentions_24h_ago, upvotes) has a 10s timeout and 1 retry, and returns the `unavailable` sentinel on failure. It is live-only (`withheld` for historical dates).
   - Accept: `retail.collect(symbol, date)` combines the upstream StockTwits and Reddit vendors (imported, not copied) with ApeWisdom into one dated summary.
   - Accept: `symbols.cashtag()` is table-tested: AAPL→$AAPL, BTC-USD→$BTC, ETH-USD→$ETH, SPY→$SPY, VOD.L→None unless mapped in config.

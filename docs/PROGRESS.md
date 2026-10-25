@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T2.2 merged: ApeWisdom client (crypto tickers use .X, 24h fields can be null), retail.collect + render_for_prompt (titles quoted as untrusted), cashtag/apewisdom_id mapping. All 3 retail parts are withheld for historical dates: StockTwits serves only its latest ~30 messages and Reddit RSS only t=week, so neither can be bounded. Full 1690 passed + e2e green → v0.2.2.
 - 2026-10-25 T2.6 merged: doctor grok probes use isolate_env; the fork chatgpt factory pins SDK max_retries=0 (upstream path factory.py:129-131 untouched). Full 1654 passed + e2e green → v0.2.1.
 - 2026-10-25 Phase 1 gate PASS (advisor round 2) → v0.2.0 tagged, merged to develop, pushed. Next: Phase 2 on phase/2-sentiment, starting T2.1 (X fetch: allowlist re-probe, version pin), T2.2, T2.4, T2.6.
 - 2026-10-25 T1.13 merged: live smoke green on the first try (1 passed in 323 s; CLI 318 s; 17 calls; chatgpt 15, claude opus 1, grok 1; no fallbacks; doctor ok). Rating Underweight vs Overweight in the T1.7 run: run-to-run model variance on the same inputs, to address in Phase 5 (shadow A/B, consistency). Full 1650 passed + e2e green → v0.1.13.
