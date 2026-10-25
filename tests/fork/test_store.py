@@ -207,7 +207,8 @@ def test_recent_runs_and_latest_decision_per_ticker(conn):
     _decision(conn, r2, ticker="AAPL", rating="Sell", decided_at="2026-10-23T09:05:00")
     _decision(conn, r2, ticker="AAPL", rating="Buy", decided_at="2026-10-23T09:30:00", shadow=True)
     runs = store.recent_runs(conn, limit=1)
-    assert [r.id for r in runs] == [r2] and runs[0].n_decisions == 3
+    assert [r.id for r in runs] == [r2] and runs[0].n_decisions == 2   # T5.7: main only
+    assert store.recent_runs(conn, limit=1, include_shadow=True)[0].n_decisions == 3
     latest = {d.ticker: d.rating for d in store.latest_decision_per_ticker(conn)}
     assert latest == {"AAPL": "Sell", "NVDA": "Buy"}
     shadow = {d.ticker: d.rating for d in store.latest_decision_per_ticker(conn, include_shadow=True)}

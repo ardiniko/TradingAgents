@@ -110,9 +110,20 @@
 
 {# ---- A/B ------------------------------------------------------------------------------------- #}
 {% call c.card("Main vs shadow", meta=("A/B of the final call" if a.n_shadow else "no shadow decisions settled"), id="ab", flush=true) %}
-  {% if a.n_shadow %}
-    {{ groups(a.ab, "Main versus shadow accuracy", "Variant") }}
-    <p class="acc-foot dim">Shadow calls re-run only the PM step on another provider with identical inputs. They are scored here and nowhere else.</p>
+  {% if a.n_shadow and a.ab.n %}
+    <div class="acc-pad" id="ab-pairs">
+      <p class="num" data-cell="pairs">{{ a.ab.n }} paired decision{{ "" if a.ab.n == 1 else "s" }}
+        {% if a.ab.weak %}{{ c.badge("not significant", "mute", "Fewer than " ~ min_n ~ " pairs") }}{% endif %}</p>
+      <dl class="num">
+        <dt>Hit-rate, main</dt><dd data-cell="main-hit">{{ a.ab.main_hit }}</dd>
+        <dt>Hit-rate, shadow</dt><dd data-cell="shadow-hit">{{ a.ab.shadow_hit }}</dd>
+        <dt>Mean excess, main minus shadow</dt><dd class="tone-{{ a.ab.diff_tone }}" data-cell="diff">{{ a.ab.diff_text }}</dd>
+        <dt>Agreement (same rating bucket)</dt><dd data-cell="agree">{{ a.ab.agree_text }} ({{ a.ab.agree }} of {{ a.ab.n }})</dd>
+      </dl>
+    </div>
+    <p class="acc-foot dim">Only pairs count: a main and a shadow call with the same run, ticker and date, both settled at this horizon. Shadow calls re-run only the PM step on another provider with identical inputs.</p>
+  {% elif a.n_shadow %}
+    <div class="acc-pad">{{ c.empty("No paired decisions yet", "Shadow calls exist at this horizon but none pairs with a settled main call from the same run, ticker and date.") }}</div>
   {% else %}
     <div class="acc-pad">{{ c.empty("No shadow decisions settled", "Enable `shadow.portfolio_manager` in the config to re-run the final call on a second provider; its scored results show up here next to the main call.") }}</div>
   {% endif %}

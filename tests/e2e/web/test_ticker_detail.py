@@ -111,7 +111,7 @@ def test_chart_renders_with_markers_and_screenshot(page: Page, site, screenshots
     expect(page.locator("#retail")).to_contain_text("rank 3")
     expect(page.locator('#roles [data-role="trader"]')).to_contain_text("claude_code/opus")
     expect(page.locator("#report-link")).to_have_attribute("href", f"/decisions/{ids['d3']}/report")
-    expect(page.locator("#history li[data-decision]")).to_have_count(4)
+    expect(page.locator("#history li[data-decision]")).to_have_count(3)   # T5.7: shadow decisions are out of main views
     page.screenshot(path=str(screenshots / "ticker_detail.png"), full_page=True)
     assert_clean(seen)
 

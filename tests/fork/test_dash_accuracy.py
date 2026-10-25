@@ -42,6 +42,15 @@ def seed(conn, i, *, rating="Buy", excess=0.02, ret=None, bench=0.0, hit="auto",
     did = store.add_decision(conn, run_id=run, ticker=ticker, trade_date=(BASE + timedelta(days=i)).isoformat(),
                              rating=rating, asset_class=asset_class, shadow=shadow,
                              role_map=role_map or pm("chatgpt", "gpt-6.1-sol"))
+    spec = (role_map or pm("chatgpt", "gpt-6.1-sol")).get("portfolio_manager")
+    if isinstance(spec, dict) and spec.get("provider"):   # T5.7: attribution reads role_calls, not role_map
+        role = "portfolio_manager_shadow" if shadow else "portfolio_manager"
+        store.add_role_calls(conn, run, {"roles": {role: {"provider": spec["provider"], "model": spec.get("model"),
+                                                          "calls": 1}}}, decision_id=did, ticker=ticker)
+    elif isinstance(spec, str) and ":" in spec:
+        provider, model = spec.split(":", 1)
+        store.add_role_calls(conn, run, {"roles": {"portfolio_manager": {"provider": provider, "model": model,
+                                                                         "calls": 1}}}, decision_id=did, ticker=ticker)
     if hit == "auto":
         hit = acc_hit(rating, excess)
     store.add_settlement(conn, decision_id=did, horizon_days=horizon, close_at_decision=100.0,
@@ -207,9 +216,7 @@ def test_shadow_never_in_main_stats(client, conn):
         frag = text(html, anchor)
         assert "claude_code:opus" not in frag and "SHADOWTK" not in frag
     ab = plain(text(html, "ab"))
-    assert "Main call" in ab and "Shadow, all providers" in ab and "Shadow claude_code:opus" in ab
-    shadow_row = re.search(r'data-group="Shadow, all providers".*?</tr>', html, re.S).group(0)
-    assert 'data-cell="n">2<' in shadow_row
+    assert "No paired decisions" in ab   # T5.7: unpaired shadow rows are excluded from the A/B card
 
 
 def test_shadow_only_state(client, conn):
@@ -217,7 +224,7 @@ def test_shadow_only_state(client, conn):
     html = client.get("/accuracy").text
     assert "No settled main decisions at this horizon yet" in html
     assert 'id="headline"' not in html
-    assert 'data-group="Shadow, all providers"' in html
+    assert "No paired decisions" in html
 
 
 def test_ab_empty_hint(client, conn):

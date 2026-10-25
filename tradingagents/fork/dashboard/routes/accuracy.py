@@ -9,8 +9,10 @@ Definitions: n counts settled decisions; hit-rate is hits over decisions that ha
 (Buy/Hold/Sell family only); mean excess and mean return skip NULL values. Groups with n < 20 are
 labelled "not significant". Forward scoring only: historical backtests are contaminated (DECISIONS #18).
 
-The PM provider comes from ``decision.role_map["portfolio_manager"]``, which may be a mapping with
-``provider``/``model`` or a ``"provider:model"`` string; anything else groups under "unknown".
+The PM provider is the one that ANSWERED the ``portfolio_manager`` call, read from ``role_calls`` (a
+fallback answer is credited to the fallback provider); decisions without such a row group under "unknown".
+The A/B card uses only PAIRS: a main and a shadow decision with the same run, ticker and trade date, both
+settled at the horizon. ``pm_label`` (the configured role_map) is kept for reference but no longer groups.
 """
 
 from __future__ import annotations
@@ -166,7 +168,44 @@ def curve_view(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 # --- view ---------------------------------------------------------------------------------------
 
+def answered_by(conn: Any):
+    """A lookup ``(decision_id, run_id, ticker, shadow) -> 'provider:model'`` of who ANSWERED the PM call.
+
+    Read from ``role_calls`` (not the configured role_map): the decision's own rows, else the run+ticker rows
+    that carry no decision id. A row answered when its calls did not all fail, so a fallback answer is credited
+    to the fallback provider. Shadow PM calls live under the role ``portfolio_manager_shadow``.
+    """
+    by_decision: dict[int, list[Any]] = defaultdict(list)
+    by_run: dict[tuple[int, str], list[Any]] = defaultdict(list)
+    for r in conn.execute("SELECT run_id, decision_id, ticker, role, provider, model, calls, failures FROM role_calls "
+                          "WHERE role IN ('portfolio_manager', 'portfolio_manager_shadow') AND calls > 0 "
+                          "AND provider IS NOT NULL ORDER BY id"):
+        if r["decision_id"] is not None:
+            by_decision[r["decision_id"]].append(r)
+        elif r["ticker"]:
+            by_run[(r["run_id"], r["ticker"])].append(r)
+
+    def label(rows: list[Any], shadow: bool) -> str | None:
+        role = "portfolio_manager_shadow" if shadow else "portfolio_manager"
+        mine = [r for r in rows if r["role"] == role]
+        pick = [r for r in mine if r["calls"] > r["failures"]] or mine
+        if not pick:
+            return None
+        r = pick[-1]
+        model = (r["model"] or "").strip()
+        return f"{r['provider']}:{model}" if model else str(r["provider"])
+
+    def lookup(decision_id: int, run_id: int, ticker: str, shadow: bool) -> str:
+        rows = by_decision.get(decision_id)
+        if rows is None:
+            rows = by_run.get((run_id, ticker), [])
+        return label(rows, shadow) or "unknown"
+
+    return lookup
+
+
 def load_rows(conn: Any, horizon: int) -> list[dict[str, Any]]:
+    answered = answered_by(conn)
     out = []
     for r in conn.execute(
         "SELECT s.id AS sid, s.decision_id, s.horizon_days, s.settled_at, s.ret, s.bench_ticker, s.bench_ret, "
@@ -178,8 +217,37 @@ def load_rows(conn: Any, horizon: int) -> list[dict[str, Any]]:
                     "rating": r["rating"], "shadow": bool(r["shadow"]), "settled_at": r["settled_at"],
                     "ret": _num(r["ret"]), "bench_ret": _num(r["bench_ret"]), "excess": _num(r["excess"]),
                     "bench_ticker": r["bench_ticker"], "hit": None if r["hit"] is None else bool(r["hit"]),
-                    "pm": pm_label(r["role_map"])})
+                    "pm": answered(r["id"], r["run_id"], r["ticker"], bool(r["shadow"]))})
     return out
+
+
+def pair_rows(main: list[dict[str, Any]], shadow: list[dict[str, Any]]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """(main, shadow) pairs with the same run, ticker and trade date; unpaired rows are dropped."""
+    shadows: dict[tuple[Any, str, str], dict[str, Any]] = {}
+    for r in shadow:
+        shadows.setdefault((r["run_id"], r["ticker"], r["trade_date"]), r)
+    seen: set[tuple[Any, str, str]] = set()
+    pairs = []
+    for m in main:
+        key = (m["run_id"], m["ticker"], m["trade_date"])
+        if key in shadows and key not in seen:
+            seen.add(key)
+            pairs.append((m, shadows[key]))
+    return pairs
+
+
+def ab_view(main: list[dict[str, Any]], shadow: list[dict[str, Any]]) -> dict[str, Any]:
+    """The paired A/B card: n pairs, hit-rate each side, mean excess difference, rating-bucket agreement."""
+    pairs = pair_rows(main, shadow)
+    n = len(pairs)
+    ms, ss = summarise([m for m, _ in pairs]), summarise([s for _, s in pairs])
+    diffs = [m["excess"] - s["excess"] for m, s in pairs if m["excess"] is not None and s["excess"] is not None]
+    diff = sum(diffs) / len(diffs) if diffs else None
+    agree = sum(1 for m, s in pairs if bucket(m["rating"]) == bucket(s["rating"]))
+    rate = agree / n if n else None
+    return {"n": n, "weak": n < MIN_N, "main_hit": pct(ms["hit_rate"], signed=False),
+            "shadow_hit": pct(ss["hit_rate"], signed=False), "diff": diff, "diff_text": pct(diff),
+            "diff_tone": _tone(diff), "agree": agree, "agree_rate": rate, "agree_text": pct(rate, signed=False)}
 
 
 def accuracy_view(conn: Any, horizon: int) -> dict[str, Any]:
@@ -187,16 +255,7 @@ def accuracy_view(conn: Any, horizon: int) -> dict[str, Any]:
     main = [r for r in rows if not r["shadow"]]
     shadow = [r for r in rows if r["shadow"]]
     head = summarise(main)
-    scale = max((abs(r["excess"]) for r in rows if r["excess"] is not None), default=0) or 0.01
-    ab = []
-    if main or shadow:
-        ab.append(_decorate("Main call", main, scale, kind="main"))
-        if shadow:
-            ab.append(_decorate("Shadow, all providers", shadow, scale, kind="shadow"))
-            by_pm: dict[str, list[dict[str, Any]]] = defaultdict(list)
-            for r in shadow:
-                by_pm[r["pm"]].append(r)
-            ab.extend(_decorate(f"Shadow {name}", by_pm[name], scale, kind="shadow") for name in sorted(by_pm))
+    ab = ab_view(main, shadow)
     latest = sorted(main, key=lambda r: (r["settled_at"] or "", r["sid"]), reverse=True)[:LATEST]
     return {
         "horizon": horizon, "any": bool(rows), "any_main": bool(main), "n_shadow": len(shadow),
