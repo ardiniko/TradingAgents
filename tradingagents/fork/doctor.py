@@ -57,7 +57,7 @@ def scrubbed_env(kind: str, environ: Mapping[str, str] | None = None) -> dict[st
     if kind == "grok":
         from tradingagents.fork.providers import grok_build
 
-        return grok_build.scrub_env(environ)
+        return grok_build.isolate_env(environ)   # same isolation switches as the app's own runs
     raise ValueError(kind)
 
 

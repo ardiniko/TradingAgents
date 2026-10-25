@@ -77,7 +77,17 @@ def _grok_build(model, *, effort=None, **extra):
     return grok_build.create_client(model, effort=effort, **extra)
 
 
-register("chatgpt", _delegate("chatgpt", "reasoning_effort"), supports_tools=True)
+def _chatgpt(model, *, effort=None, base_url=None, **extra):
+    """Fork ChatGPT client: SDK retries pinned to 0 so a 429 reaches the fork fallback chain.
+
+    Upstream forwards ``max_retries`` via openai_client._PASSTHROUGH_KWARGS; the override is
+    applied here only, so upstream's own setting is untouched when the fork is off.
+    """
+    extra["max_retries"] = 0
+    return _delegate("chatgpt", "reasoning_effort")(model, effort=effort, base_url=base_url, **extra)
+
+
+register("chatgpt", _chatgpt, supports_tools=True)
 def _claude_code(model, *, effort=None, **extra):
     """The fork client: isolation flags, scrubbed env, typed errors (T1.3)."""
     from tradingagents.fork.providers import claude_args
