@@ -16,10 +16,12 @@ _Read the rules before every phase. Every 3-strike failure and every escaped bug
 12. Never map a tool-using role (market/news/fundamentals analysts) to a CLI provider; the config must reject it.
 13. `grok --tools ""` and an `x_*` allowlist both leave Grok with no X search. The X fetch uses a **denylist** (`--disallowed-tools …`) plus `--max-turns`, and `--output-format streaming-json` to prove X ran (docs/probes/2026-10-25.md, DECISIONS #31).
 14. Never run `grok` with `--always-approve`, `--permission-mode auto|bypassPermissions|dontAsk|acceptEdits`, or terminal/file/web/agent tools from the app. Keep the default permission mode, an empty temp cwd, and a denylist covering every non-X tool under every name variant (`run_terminal_cmd` and `run_terminal_command`, `Shell`, …).
-17. Never pass an unverified tool name to `grok --tools`. An unknown name makes Grok warn "names no tool" and turn on **every** tool, including the shell. Check stderr for that warning and fail closed.
-18. Live probes stay inside their stated call budget. Re-runs and experiments get a new line in the probe file and count against the budget.
 15. `.env.example` is tracked: create `.env` by copying it, never by moving it.
 16. Untrusted text (posts, news, web pages) goes into prompts as quoted data and into HTML only autoescaped.
+17. Never pass an unverified tool name to `grok --tools`. An unknown name makes Grok warn "names no tool" and turn on **every** tool, including the shell. Check stderr for that warning and fail closed.
+18. Live probes stay inside their stated call budget. Re-runs and experiments get a new line in the probe file and count against the budget.
+19. Never write raw CLI stderr or stdout into a tracked file. Record return code + a fixed error category only (stderr can carry emails or account text; the repo is public).
+20. Automated runs (daily, scan, dashboard jobs) pass every CLI option explicitly (`--analysts`, ticker, date, provider settings). The bare CLI prompts through questionary and hangs unattended.
 
 ## Log (latest first)
 ### 2026-10-25 · T0.3 · Grok X-tool allowlist failed; one probe ran with every tool on

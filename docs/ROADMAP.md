@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 13% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
+Overall: 12% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -30,6 +30,18 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
   - Accept: the live run is executed once by the builder (a few cents of subscription quota), and its findings decide the X allowlist used in T2.1.
 - [x] T0.4 FORK.md entry point · slice D · owns: FORK.md · deps: — · ETA 20m · attempts 0
   - Accept: FORK.md covers the fork's purpose, the three subscription logins (`claude` login, `grok login`, `tradingagents login chatgpt`), "subscriptions only, never API keys or token proxies", the upstream sync policy, and links to docs/. README.md is not modified.
+- [~] T0.5 Gate fix: probe script safe to rerun · slice A · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py · deps: T0.3 · ETA 30m · attempts 0
+  - Accept: the `grok-x-allowlist` call is removed from the plan (its 2026-10-25 result stays recorded in the md).
+  - Accept: `X_DENYLIST` = the exact T2.1 list, including both `run_terminal_cmd` and `run_terminal_command`, `open_page*`, `scheduler_*`, `spawn_subagent`, `use_tool`, `search_tool`, `image_*`, `*_to_video` (exact names taken from the grok tool listing in DECISIONS #9). A unit test asserts the list.
+  - Accept: `run_cli` aborts (no further calls) if stderr contains "names no tool". A unit test covers it.
+  - Accept: `--live` refuses to write when `docs/probes/<date>.md` already exists (exit 2, message), unless `--suffix` is given. A unit test covers it.
+  - Accept: no raw stderr reaches any written file. Errors are recorded as return code + category `auth|rate_limit|timeout|other`. A unit test feeds stderr with an email/token-like string and asserts it is absent from the output.
+- [~] T0.6 Gate fix: close sandbox bypasses + measured grok fake shape · slice B · owns: tests/fork/sandbox.py, tests/fork/test_sandbox.py, tests/fork/fakes/** · deps: T0.1 · ETA 45m · attempts 0
+  - Accept: `check_command` inspects every argv element and every shell token (`sh -c`, `bash -lc`, `env claude`, `cd x && ~/.local/bin/claude`, `shell=True` strings) whose basename is in `CLI_NAMES`. It resolves bare names with `shutil.which(name, path=<env PATH passed to Popen, else os.environ>)`. One test per bypass.
+  - Accept: `os.execv*`/`os.execl*`, `os.spawn*`, `os.posix_spawn`/`os.posix_spawnp` and `pty.spawn` are guarded the same way, with tests.
+  - Accept: `install()` also points `CLAUDE_CONFIG_DIR` (and `GROK_HOME`/the grok home env var, if the Grok docs in ~/.grok/docs name one) at a per-test tmp dir, so even a bypass hits a binary with no login.
+  - Accept: the grok fake fixtures' `usage` has all 6 measured keys (`input_tokens`, `output_tokens`, `reasoning_tokens`, `total_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`), and the shape test asserts all 6. Grok/codex error fixtures carry `"_unmeasured": true`.
+  - Accept: the full suite and e2e stay green.
 
 ## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: todo
 Milestone: one analysis runs on ChatGPT + Claude + Grok subscriptions with a per-role map, capability checks, fallback and usage accounting.
@@ -131,6 +143,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
   - Accept: the installer is idempotent, supports `--uninstall` and prints the next trigger. Tests never enable the units.
 - [ ] T3.5 Watchlist + `tradingagents daily` + digest · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/cli.py, examples/watchlist.example.toml, pyproject.toml, uv.lock, tests/fork/test_daily.py, tests/fork/test_digest.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0
   - Accept: reads `<fork home>/watchlist.toml` (warns above 10 symbols). Weekends and NYSE holidays → "market closed", exit 0 (`exchange_calendars`; test 2026-11-26).
+  - Accept: every analysis that `daily`, `scan --analyze-top` or a dashboard job starts passes `--analysts` explicitly, along with every other value the CLI would otherwise prompt for. A test runs with stdin closed and asserts no prompt or hang (DECISIONS #33).
   - Accept: order of work: health snapshot → scan → tickers in sequence, under the run lock. A second instance exits 3 with "already running".
   - Accept: one ticker's failure doesn't stop the rest. The run status is ok/degraded/failed.
   - Accept: the digest is written to `<fork home>/digests/YYYY-MM-DD.md` + `.html` (escaped). It holds rating, one-line thesis, change vs the previous decision, degraded flags, and calls/tokens/time per provider.
