@@ -1,0 +1,54 @@
+/* Accuracy page: extends the night-desk tokens from ../app.css. No inline styles anywhere (CSP). */
+
+.acc-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.acc-title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.acc-sub { margin: 2px 0 0; color: var(--text-dim); font-size: 13px; }
+.acc-note {
+  margin: 0; padding: 8px 12px; font-size: 13px; color: var(--warn);
+  background: var(--warn-bg); border-left: 3px solid var(--warn); border-radius: var(--r);
+}
+.acc-foot { margin: 0; padding: 10px 16px 12px; font-size: 12px; }
+.acc-pad { padding: 14px 16px; }
+
+.windows { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; }
+.window { padding: 5px 14px; color: var(--text-dim); font-size: 13px; border-right: 1px solid var(--line-strong); }
+.window:last-child { border-right: 0; }
+.window:hover { background: var(--panel-2); color: var(--text); text-decoration: none; }
+.window[aria-current="true"] { background: var(--ice-dim); color: var(--ice); }
+
+.heads { display: grid; gap: var(--gap); grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* ---- the curve is the one big mark on the page ---------------------------------------------- */
+.curve { margin: 0; color: var(--tone); }
+.curve svg { display: block; width: 100%; height: 220px; overflow: visible; }
+.curve-area { fill: var(--tone); opacity: 0.12; }
+.curve-line { stroke: var(--tone); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.curve-zero { stroke: var(--text-faint); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.curve-end { fill: var(--tone); stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.curve-cap { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; color: var(--text-faint); font-size: 12px; }
+.curve-final { color: var(--tone); font-size: 22px; font-weight: 700; }
+.curve-range { margin: 6px 0 0; font-size: 12px; }
+
+/* ---- breakdown tables ------------------------------------------------------------------------ */
+.acc-grid { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.acc-grid > #by-provider { grid-column: 1 / -1; }
+.acc-key { padding: 4px 4px 0; color: var(--text-dim); font-size: 12px; max-width: 62ch; }
+.acc-key p { margin: 0 0 8px; }
+.acc-key strong { color: var(--text); font-weight: 600; }
+
+.cell-bar { white-space: nowrap; color: var(--tone, var(--ice)); }
+.cell-bar .bar { display: inline-block; vertical-align: middle; width: 72px; height: 8px; margin-right: 8px; }
+.bar-text { display: inline-block; min-width: 7ch; text-align: right; color: var(--text); }
+.bar-track { fill: var(--panel-2); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.bar-fill { fill: var(--tone, var(--ice)); }
+.bar-hit .bar-fill { fill: var(--ice); }
+.bar-tick { stroke: var(--text-faint); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.grow-weak td { color: var(--text-faint); }
+.grow-weak .bar-text { color: var(--text-faint); }
+.grow-weak .bar { opacity: 0.45; }
+.tone-text { color: var(--tone); }
+
+@media (max-width: 1100px) {
+  .heads { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acc-grid { grid-template-columns: minmax(0, 1fr); }
+}

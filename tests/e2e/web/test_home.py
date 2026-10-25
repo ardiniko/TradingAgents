@@ -73,7 +73,7 @@ def test_home_has_no_horizontal_scroll_at_design_widths(page: Page, dash, width)
 
 
 def test_unknown_page_shows_styled_404(page: Page, dash):
-    response = page.goto(dash.url + "/accuracy")
+    response = page.goto(dash.url + "/no-such-page")
     assert response.status == 404
     expect(page.get_by_role("heading", name="Page not found")).to_be_visible()
 
