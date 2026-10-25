@@ -9,6 +9,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
 - Factory check may falsely skip (MISTAKES #24): verify directly with uv.
 
 ## Log (latest first)
+- 2026-10-25 ~11:20 T3.11 merged: start stamped in `begin_checkpoint` (covers `propagate` and the interactive CLI, which bypasses propagate), passed to `start_run` for standalone runs only; attached runs and `decided_at` unchanged. Full 2653 passed / 1 skipped, e2e 90, ruff clean → v0.6.3. T4.15 sent back once: stale (non-empty) cached cards also need a lazy refresh, or the Overview freezes on day-1 prices.
 - 2026-10-25 ~11:10 T4.14 merged: claim with pid NULL, child pid set after spawn, NULL-pid rows younger than NULL_PID_ORPHAN_AGE (600 s) are spared by recovery; two older orphan tests backdated on purpose. Full 2644 passed / 1 skipped, ruff clean → v0.6.2.
 - 2026-10-25 ~11:00 T5.9 merged on phase/6-followups. Main changed the benchmark entry to search forward from the own entry bar (c0[0]) instead of the nominal entry date, plus a test that fails on the old line. Full suite 2640 passed / 1 skipped, ruff clean → v0.6.1. A real-data dashboard review (DB copy) found two more defects → T4.15 (Overview cards show "no prices" until the ticker page is opened) and T3.11 (standalone CLI runs show 0s duration); both running.
 - 2026-10-25 ~10:50 Phase 5 gate PASS (round 3, DECISIONS #56) → v0.5.0 (Phase 4) + v0.6.0 (Phase 5) tagged on the integration line and merged to develop. Follow-ups T5.9, T4.14; owner items T6.1–T6.3. RUNBOOK has the guarded v0.4.0 → v0.6.0 timer roll-forward.
