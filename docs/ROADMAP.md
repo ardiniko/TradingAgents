@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 61% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 63% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -171,7 +171,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
 - [x] T3.1 Decision-log store (SQLite, append-only) · slice A · owns: tradingagents/fork/store/**, tests/fork/test_store.py · deps: T1.6 · ETA 1h30 · attempts 0
   - Accept: numbered migrations create the ARCHITECTURE schema idempotently, in WAL mode. SQL triggers reject UPDATE/DELETE on `decisions` (tested).
   - Accept: a typed API writes runs, decisions, role_calls, x_payloads and scans, and reads the recent runs and ticker history.
-- [~] T3.2 Record every analysis · slice A · owns: tradingagents/fork/recorder.py, tradingagents/graph/trading_graph.py (one post-propagate hook), tests/fork/test_recorder.py, tests/e2e/test_recording_e2e.py · deps: T3.1, T2.3 · ETA 1h · attempts 0
+- [x] T3.2 Record every analysis · slice A · owns: tradingagents/fork/recorder.py, tradingagents/graph/trading_graph.py (one post-propagate hook), tests/fork/test_recorder.py, tests/e2e/test_recording_e2e.py · deps: T3.1, T2.3 · ETA 1h · attempts 0
   - Accept: every analysis path (CLI, scan-promoted, daily, dashboard job) writes its run/decision/role_calls/x_payload rows. `inputs_hash` is sha256 of the canonical prefetched inputs.
   - Accept: `fork_usage.json` data lands in `role_calls`. A recorder failure never fails the analysis (it is logged instead).
 - [x] T3.3 Doctor-before-daily health snapshot · slice B · owns: tradingagents/fork/health.py, tests/fork/test_health.py · deps: T1.5, T3.1 · ETA 45m · attempts 0
@@ -180,15 +180,16 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
   - Accept: the timer has `OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York` and `Persistent=true`. The service runs `uv run --project <repo> tradingagents daily` with `TRADINGAGENTS_NO_UPDATE_CHECK=1`.
   - Accept: `systemd-analyze calendar` validates the schedule (the test skips if it is unavailable).
   - Accept: the installer is idempotent, supports `--uninstall` and prints the next trigger. Tests never enable the units.
-- [ ] T3.5 Watchlist + `tradingagents daily` + digest · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/cli.py, examples/watchlist.example.toml, tests/fork/test_daily.py, tests/fork/test_digest.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0 · (deps already added to pyproject by main: exchange-calendars)
+- [~] T3.5 Watchlist + `tradingagents daily` + digest + lean profile · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/profiles.py, tradingagents/fork/cli.py, tradingagents/fork/scan.py (watchlist reader → watchlist.py; analyze-top env), examples/watchlist.example.toml, tests/fork/test_daily.py, tests/fork/test_digest.py, tests/fork/test_profiles.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0 · (deps already added to pyproject by main: exchange-calendars)
+  - Accept: `profiles.py`: `lean` (debate rounds 1, risk rounds 1, max tool rounds 8) is the default for daily, and `full` = upstream defaults, expressed as the env overrides the CLI child gets. Same-day prefetched data is reused: the X cache is per (symbol, date), and upstream's data cache dir is shared.
+  - Accept: daily creates a parent `runs` row (kind=daily, trigger=timer|cli) and passes `TRADINGAGENTS_RUN_ID` + `TRADINGAGENTS_RUN_TRIGGER` to every analysis child, so the recorder attaches (T3.2). It also stores the scan and digest rows, takes `health.snapshot()` BEFORE taking the run lock (T3.3 note), and records per-ticker outcomes.
   - Accept: reads `<fork home>/watchlist.toml` (warns above 10 symbols). Weekends and NYSE holidays → "market closed", exit 0 (`exchange_calendars`; test 2026-11-26).
   - Accept: every analysis that `daily`, `scan --analyze-top` or a dashboard job starts passes `--analysts` explicitly, along with every other value the CLI would otherwise prompt for. A test runs with stdin closed and asserts no prompt or hang (DECISIONS #33).
   - Accept: order of work: health snapshot → scan → tickers in sequence, under the run lock. A second instance exits 3 with "already running".
   - Accept: one ticker's failure doesn't stop the rest. The run status is ok/degraded/failed.
   - Accept: the digest is written to `<fork home>/digests/YYYY-MM-DD.md` + `.html` (escaped). It holds rating, one-line thesis, change vs the previous decision, degraded flags, and calls/tokens/time per provider.
-- [ ] T3.6 Quota-lean profile + measured budget · slice D · owns: tradingagents/fork/profiles.py, tests/fork/test_profiles.py, docs/probes/** · deps: T1.7, T3.2 · ETA 1h · attempts 0
-  - Accept: the `lean` profile is the default for daily: debate rounds 1, risk rounds 1, max tool rounds 8, and prefetched data reused within a day. `full` = upstream defaults.
-  - Accept: a live lean run of 2 tickers (`-m integration`) is recorded in docs/probes. It confirms ≤10 min median per ticker and that Opus is used only for the PM.
+- [ ] T3.6 Measured lean budget (live) · slice D · owns: tests/integration/test_daily_live.py, docs/probes/** · deps: T3.5 · ETA 45m · attempts 0
+  - Accept: a live lean `tradingagents daily` on a 2-ticker temp watchlist (`-m integration`, tmp fork home + tmp DB) is recorded in docs/probes. It confirms ≤10 min median per ticker, that Opus is used only for the PM, and that the digest + DB rows exist. (Profile code moved into T3.5.)
 - [ ] T3.7 Enable the daily timer after a green manual daily run (owner authorised 2026-10-25, DECISIONS #45) · slice — · owns: — · deps: T3.4, T3.5 · ETA 15m · attempts 0
   - Accept: one manual `tradingagents daily` run on the owner's starter watchlist (`~/.tradingagents/fork/watchlist.toml`: SPY, QQQ, NVDA, AAPL, MSFT, TSLA, AMZN, BTC-USD, ETH-USD) completes with a digest. Main then runs `scripts/install-timer.sh`, and `systemctl --user list-timers` shows the next run (Mon 08:00 America/New_York). Evidence goes to docs/probes/.
 
