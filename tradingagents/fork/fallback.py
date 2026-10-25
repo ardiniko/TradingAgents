@@ -30,6 +30,32 @@ logger = logging.getLogger(__name__)
 FALLBACK_ON = (ProviderRateLimited, ProviderAuthError)
 
 
+def _typed(exc: BaseException) -> ProviderRateLimited | ProviderAuthError | None:
+    """The fallback-triggering typed error for ``exc``, or None to let it propagate.
+
+    Fork errors pass through. The ChatGPT plan client's native errors are mapped by
+    a lazy isinstance (no hard import at module load): openai 429 -> rate limited;
+    openai 401/403 and ChatGPTAuthError (incl. ChatGPTUnreachable) -> auth. Other
+    openai errors (400, validation, 5xx, connection) are deliberately NOT mapped.
+    The result is built fresh so no raw provider text travels with it.
+    """
+    if isinstance(exc, FALLBACK_ON):
+        return exc
+    try:
+        import openai
+
+        from tradingagents.llm_clients.chatgpt_auth import ChatGPTAuthError
+    except ImportError:
+        return None
+    if isinstance(exc, openai.RateLimitError):
+        return ProviderRateLimited(returncode=getattr(exc, "status_code", None))
+    if isinstance(exc, (openai.AuthenticationError, openai.PermissionDeniedError)):
+        return ProviderAuthError(returncode=getattr(exc, "status_code", None))
+    if isinstance(exc, ChatGPTAuthError):
+        return ProviderAuthError()
+    return None
+
+
 @dataclass
 class Slot:
     """One provider/model in a role's chain; its chat model is built on first use."""
@@ -69,17 +95,23 @@ class _Chain(Runnable):
             collector = usage.CallUsage()
             token = usage.activate(collector)
             started = time.monotonic()
+            typed = None
             try:
                 runnable = self._make(slot.get())
                 result = runnable.invoke(input, merge_configs(config, {"callbacks": [collector]}), **kwargs)
-            except FALLBACK_ON as exc:
-                self._record(slot, collector, started, ok=False)
-                logger.warning("role %s: provider %s failed (%s); trying the next in its chain",
-                               self.role, slot.provider, exc.category)
-                failed_from, last = failed_from or slot.provider, exc
-                continue
+            except Exception as exc:
+                typed = _typed(exc)
+                if typed is None:
+                    raise
             finally:
                 usage.deactivate(token)
+            if typed is not None:
+                # handled outside the except block: the typed error has no __cause__/__context__
+                self._record(slot, collector, started, ok=False)
+                logger.warning("role %s: provider %s failed (%s); trying the next in its chain",
+                               self.role, slot.provider, typed.category)
+                failed_from, last = failed_from or slot.provider, typed
+                continue
             self._record(slot, collector, started, ok=True, fallback_from=failed_from)
             if failed_from:
                 logger.info("role %s: served by %s, fallback_from=%s", self.role, slot.provider, failed_from)
