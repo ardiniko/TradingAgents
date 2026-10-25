@@ -1,0 +1,19 @@
+Phase 4 gate round 2, must-fix #6 click-through. Head 7640674 (phase/5-scoring integ-p5).
+Setup: DB copy via sqlite backup API -> /tmp/p4r2/copy.db; TRADINGAGENTS_FORK_DB=copy; dashboard on 127.0.0.1:8797; JOBS env unset.
+Driver: Playwright, system Chrome headless, GET navigation only. Screenshots in /tmp/p4r2 (not in repo).
+1. 19 pages x {1280,1920}: all HTTP 200; console errors/CSP violations: none. Only message: /api/health at 1280 logged
+   a 404 for /favicon.ico (JSON page has no icon link; HTML pages use data-URI icon). Not a CSP issue; not at 1920.
+   /decisions/11/report: styled 200, "The report files are not available". /decisions/3/report 200 with report.
+   /reports/view/NVDA_20261025_070659: 200, no CSP violations.
+2. scrollWidth <= clientWidth on all pages at 1280 and 1920. Non-localhost requests: none. Non-GET requests from browser: none.
+3. /jobs: "Jobs are disabled ... TRADINGAGENTS_DASHBOARD_JOBS=1" notice present, 0 <form>. curl POST /jobs (Origin+Sec-Fetch-Site same-origin) -> 503.
+4. /tickers/NVDA/detail: renders 200 with chart host (data-src=/tickers/NVDA/ohlcv.json, data-state=ok, 139 bars, 2 markers),
+   plus table fallback; svg chart drawn. Cache was already warm when state was inspected; a cold-cache loading state was
+   not independently proven. "Full report" link: absent on NVDA (latest decision shows "report not saved"), present on BTC-USD.
+5. /accuracy: "No settled decisions at this horizon yet" (forward-only banner). No A/B card rendered at all: template shows
+   "No paired decisions yet" only when shadow rows exist (n_shadow>0); with zero shadow rows the card is omitted.
+6. /runs: run #1 decisions=10, run #2 decisions=1.
+7. Host: evil.com -> 400; Sec-Fetch-Site cross-site (no Mode) on / -> 403; /reports/file/..%2f..%2fetc%2fpasswd -> 404;
+   /digests/..%2f.env -> 404. Headers: CSP "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'";
+   Referrer-Policy: same-origin.
+Server stopped at end.
