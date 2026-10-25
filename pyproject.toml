@@ -42,6 +42,15 @@ bedrock = [
     "langchain-aws>=1.7.9",
 ]
 
+# Fork: the dev extra again as a PEP 735 group, so a plain `uv sync` (factory
+# preflight, fresh worktrees) keeps pytest and ruff installed.
+[dependency-groups]
+dev = [
+    "ruff>=0.16",
+    "pytest>=8.0",
+    "pytest-subtests>=0.13",
+]
+
 [project.scripts]
 tradingagents = "cli.main:app"
 

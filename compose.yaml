@@ -1,0 +1,14 @@
+# Fork: the app runs natively (uv); it needs no services.
+# This file exists so `factory preflight` (which prefers compose.yaml) does not
+# build and start upstream's interactive docker-compose.yml CLI container.
+# Upstream's Docker usage is unchanged: `docker compose -f docker-compose.yml run --rm tradingagents`.
+name: tradingagents-fork
+services:
+  placeholder:
+    image: busybox:1.37
+    command: ["sleep", "infinity"]
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 5s
+      timeout: 2s
+      retries: 3

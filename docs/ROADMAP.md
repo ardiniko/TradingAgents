@@ -1,0 +1,178 @@
+# ROADMAP — TradingAgents (ardiniko fork)
+Overall: 0% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
+
+Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
+Task line format (keep it on one line so tooling can parse it):
+`- [ ] T<phase>.<n> <title> · slice <A|B|C…> · owns: <files/globs> · deps: <task ids|—> · ETA <time> · attempts 0`
+followed by indented `Accept:` lines (each becomes a test).
+Tasks with the same slice letter in a wave never share files; shared files (pyproject.toml, uv.lock, factory.py, graph/*.py, fork/cli.py, fork/daily.py) belong to one task per wave.
+All new code lives under `tradingagents/fork/`, `tests/fork/`, `tests/e2e/`, `scripts/`. Upstream files are touched only at the seams listed in ARCHITECTURE.
+
+## Phase 0 — Baseline & offline harness · branch phase/0-baseline · ETA 3h · status: active
+Milestone: the suite stays green under uv, an offline E2E drives one full analysis, real subscription CLIs can never run in tests, and live probe numbers are recorded.
+Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develop, tag v0.1.0
+- [ ] T0.1 PATH sandbox + fake subscription CLIs · slice A · owns: tests/fork/__init__.py, tests/fork/sandbox.py, tests/fork/fakes/**, tests/fork/test_sandbox.py, tests/conftest.py (one line) · deps: — · ETA 45m · attempts 0
+  - Accept: in every non-integration test, `shutil.which()` for `claude`, `grok` and `codex` resolves into `tests/fork/fakes/bin`, and a subprocess call to a real binary path (e.g. `~/.local/bin/claude`) raises `RealCLIBlocked`.
+  - Accept: the fake `claude` and fake `grok` replay canned JSON chosen by env `FAKE_CLI_SCRIPT`. They append argv + stdin to `$FAKE_CLI_LOG`. With `--json-schema` they return `structured_output` (claude) / JSON `text` (grok), in the shapes measured on 2026-10-25 (see DECISIONS #9).
+  - Accept: the full suite still passes (≥1361 passed, 0 failed), and `tests/conftest.py` changes by exactly one line.
+- [ ] T0.2 Offline E2E of one analysis run · slice B · owns: tests/e2e/**, pyproject.toml ([tool.pytest] markers/addopts only) · deps: — · ETA 1h30 · attempts 0
+  - Accept: `uv run pytest -m e2e` runs the real CLI entry (`tradingagents --ticker AAPL --date 2026-10-01 --save --no-show`) through the full upstream graph. It uses a scripted tool-calling fake chat model and recorded vendor fixtures under `tests/e2e/fixtures/`, and opens no sockets (the existing `_no_network` fixture stays active).
+  - Accept: it asserts the report tree, `complete_report.html` and a parsed final rating exist under a tmp results dir.
+  - Accept: an `e2e` marker is registered. The default run excludes it (`-m "not integration and not e2e"`). The e2e run takes < 60s.
+- [ ] T0.3 Subscription probe script + recorded numbers · slice C · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py, docs/probes/** · deps: — · ETA 45m · attempts 0
+  - Accept: `uv run python scripts/probe_subscriptions.py` (no flag) prints the planned argv only. Its JSON parsers for `claude -p` and `grok -p` output are unit-tested on recorded samples.
+  - Accept: `--live` makes ≤6 cheap calls:
+    - isolated `claude -p` with haiku, plain and with `--json-schema`;
+    - `grok -p --tools ""`;
+    - `grok -p --tools x_keyword_search,x_semantic_search,x_thread_fetch` asking for the count of $NVDA posts in the last 24h;
+    - one tiny `chatgpt` call.
+  - Accept: `--live` writes `docs/probes/<date>.md` with argv, wall ms, tokens, and whether the X tools actually ran (from grok JSON). No tokens or credentials appear in the file.
+  - Accept: the live run is executed once by the builder (a few cents of subscription quota), and its findings decide the X allowlist used in T2.1.
+- [ ] T0.4 FORK.md entry point · slice D · owns: FORK.md · deps: — · ETA 20m · attempts 0
+  - Accept: FORK.md covers the fork's purpose, the three subscription logins (`claude` login, `grok login`, `tradingagents login chatgpt`), "subscriptions only, never API keys or token proxies", the upstream sync policy, and links to docs/. README.md is not modified.
+
+## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: todo
+Milestone: one analysis runs on ChatGPT + Claude + Grok subscriptions with a per-role map, capability checks, fallback and usage accounting.
+Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off (auth-adjacent) → tag v0.2.0
+- [ ] T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged · slice A · owns: every file PR #1564 touches (tradingagents/llm_clients/*claude_code*, tradingagents/llm_clients/factory.py, its tests) · deps: T0.1 · ETA 45m · attempts 0
+  - Accept: `git fetch upstream pull/1564/head:upstream/pr-1564`, then cherry-pick its commits with no content changes beyond conflict resolution (listed in the commit message). Record the head SHA in the commit message.
+  - Accept: the PR's own tests pass inside the PATH sandbox (fake claude), and the full suite is green.
+- [ ] T1.2 Role map, `llm_for(role)` seam, capability validation, fork provider registry · slice A · owns: tradingagents/fork/__init__.py, tradingagents/fork/roles.py, tradingagents/fork/config.py, tradingagents/fork/errors.py, tradingagents/fork/providers/registry.py, tradingagents/llm_clients/factory.py (one hook line), tradingagents/graph/setup.py, tradingagents/graph/trading_graph.py, tests/fork/test_roles.py · deps: T1.1 · ETA 1h30 · attempts 0
+  - Accept: with no `fork` key in config, LLM construction and graph wiring match upstream exactly (existing tier tests untouched and green).
+  - Accept: `config["fork"]["roles"]` maps every role in ARCHITECTURE's role table to `{provider, model, effort?, fallback[]}`. Env `TRADINGAGENTS_ROLE_<ROLE>=provider:model[:effort]` overrides it.
+  - Accept: mapping the market, news or fundamentals analyst to `claude_code` or `grok_build` raises `RoleCapabilityError` at graph construction, naming the role.
+  - Accept: the default fork role map equals the ARCHITECTURE table. ChatGPT model ids are validated against the provider's model list (mocked in tests). The actual ids are recorded in DECISIONS.
+- [ ] T1.3 claude_code isolation args + error mapping · slice B · owns: tradingagents/fork/providers/claude_args.py, tests/fork/test_claude_isolation.py · deps: T1.2 · ETA 45m · attempts 0
+  - Accept: a unit test asserts the exact argv for plain and `--json-schema` calls:
+    - it includes `-p`, `--tools ""`, `--setting-sources ""`, `--strict-mcp-config`, `--disable-slash-commands`, `--exclude-dynamic-system-prompt-sections`, `--no-session-persistence`, `--output-format json`, `--system-prompt <role prompt>`, `--model <alias>`, and optionally `--effort`;
+    - cwd is a fresh temp dir;
+    - env drops `CLAUDECODE` and `CLAUDE_CODE_*` session vars but keeps `HOME`/`PATH`;
+    - the prompt goes via stdin.
+  - Accept: the flags reach PR #1564's client through its own config/kwargs. If it has no extension point, the only PR-file edit allowed is a one-line `extra_args` passthrough.
+  - Accept: `claude -p` JSON errors map to typed errors: `is_error` with a rate-limit text/subtype → `ProviderRateLimited`, not logged in → `ProviderAuthError`, anything else → `ProviderError`.
+  - Accept: an `-m integration` test makes one live haiku call and asserts ≤2k cache-creation tokens.
+- [ ] T1.4 grok_build provider (text + JSON schema, no tools) · slice C · owns: tradingagents/fork/providers/grok_build.py, tradingagents/fork/providers/__init__.py, tests/fork/test_grok_build.py · deps: T1.2 · ETA 1h30 · attempts 0
+  - Accept: the LangChain `BaseChatModel` supports:
+    - `invoke` returning text;
+    - `with_structured_output(PydanticModel)` via `--json-schema`, parsing `structured_output` or else JSON `text`, and raising `ProviderError` when the output is invalid.
+  - Accept: `bind_tools` raises `NotImplementedError("grok_build has no tool calling; map tool roles to chatgpt")`.
+  - Accept: argv is `grok -p --output-format json --tools "" -m <model> [--effort e]`:
+    - run from a temp dir;
+    - long prompts go through `--prompt-file`;
+    - never `--always-approve`, file tools or terminal tools;
+    - timeout configurable (default 180s).
+  - Accept: system/human/AI turns are rendered into one prompt deterministically (snapshot test).
+  - Accept: exit codes and error JSON map to `ProviderAuthError` (expired login), `ProviderRateLimited` or `ProviderError`.
+- [ ] T1.5 Fork CLI group + `tradingagents doctor` · slice D · owns: tradingagents/fork/cli.py, tradingagents/fork/doctor.py, cli/main.py (one add_typer line), tests/fork/test_doctor.py · deps: T1.2 · ETA 1h · attempts 0
+  - Accept: `tradingagents doctor` prints, for each subscription:
+    - the CLI path + version;
+    - logged in yes/no (claude: `claude auth status`; grok: `grok models` header; chatgpt: token file present + refresh possible);
+    - the Grok token expiry, read from the auth file's expiry field only.
+  - Accept: `doctor` exits 0 when all are OK, else 1. A test asserts the output contains no token-like strings.
+  - Accept: `--json` gives machine output for the dashboard. `--live` makes one cheap call per provider.
+- [ ] T1.6 Fallback chain + per-role usage accounting · slice E · owns: tradingagents/fork/fallback.py, tradingagents/fork/usage.py, tests/fork/test_fallback.py, tests/fork/test_usage.py, tests/e2e/test_role_map_e2e.py · deps: T1.2 · ETA 1h15 · attempts 0
+  - Accept: a role wrapper retries along its fallback chain on `ProviderRateLimited`/`ProviderAuthError`. It only falls back to providers capable of that role, and logs `fallback_from`.
+  - Accept: per-role calls, input/output tokens (claude/grok JSON usage, OpenAI usage) and wall ms are written to `<results>/<ticker>/<date>/fork_usage.json`.
+  - Accept: an offline E2E with the default fork role map (fake chatgpt model + fake claude/grok CLIs) passes, and its usage file lists roles on all three providers.
+- [ ] T1.7 Live smoke: one real analysis on the three subscriptions · slice F · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.3, T1.4, T1.5, T1.6 · ETA 30m · attempts 0
+  - Accept: `uv run pytest -m integration tests/integration/test_live_smoke.py` runs one US ticker for the last trading day with the default role map. It records wall time, calls per provider and Claude tokens to `docs/probes/<date>-smoke.md`.
+  - Accept: the doctor `--live` check runs first. If a login is missing, the test is skipped and the item is marked `[?]` for the owner.
+
+## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: todo
+Milestone: the sentiment analyst sees Grok X sentiment plus free retail data, degrades cleanly, respects look-ahead, picks analysts per asset class, and the `scan` command works.
+Gate: full + e2e green · tester runs `scan` + one live analysis and checks the report sections · advisor sign-off → tag v0.3.0
+- [ ] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
+  - Accept: `fetch_x_sentiment(symbol, trade_date)` calls `grok -p` with the X-tool allowlist from docs/probes and a JSON schema:
+    - `score` −1..1, `post_volume_trend`, `themes[]`;
+    - `notable_posts[{url, author, ts, text≤280}]`;
+    - `warnings[]` (pump/bot/coordinated).
+  - Accept: the result is validated and cached per (symbol, date) under `<fork home>/x_cache/`.
+  - Accept: `is_historical(trade_date)` → returns the `withheld` sentinel without calling grok.
+  - Accept: auth, rate-limit or timeout errors → return the `unavailable` sentinel with a reason; never raise into the graph.
+  - Accept: posts are wrapped as quoted data in the downstream prompt (test asserts the delimiter is present and instruction-like text inside is not executed as a prompt section).
+- [ ] T2.2 Free retail sources: ApeWisdom + StockTwits + Reddit RSS + cashtag mapping · slice B · owns: tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/sentiment/retail.py, tradingagents/fork/sentiment/symbols.py, tests/fork/test_retail.py, tests/fork/test_symbols_cashtag.py · deps: T0.1 · ETA 1h30 · attempts 0
+  - Accept: the ApeWisdom client (`all-stocks`/`all-crypto` filters, rank, mentions, mentions_24h_ago, upvotes) has a 10s timeout and 1 retry, and returns the `unavailable` sentinel on failure. It is live-only (`withheld` for historical dates).
+  - Accept: `retail.collect(symbol, date)` combines the upstream StockTwits and Reddit vendors (imported, not copied) with ApeWisdom into one dated summary.
+  - Accept: `symbols.cashtag()` is table-tested: AAPL→$AAPL, BTC-USD→$BTC, ETH-USD→$ETH, SPY→$SPY, VOD.L→None unless mapped in config.
+- [ ] T2.3 Sentiment analyst hook + degraded flags · slice A · owns: tradingagents/agents/analysts/sentiment_analyst.py (one hook), tradingagents/fork/sentiment/collect.py, tests/fork/test_sentiment_hook.py, tests/e2e/test_sentiment_e2e.py · deps: T2.1, T2.2 · ETA 1h15 · attempts 0
+  - Accept: with the fork enabled, the sentiment prompt carries X + retail blocks with source and timestamps. Without fork config, the upstream prompt is byte-identical (snapshot test).
+  - Accept: if Grok is unavailable, the run completes, the state has `degraded: ["grok_unavailable"]`, and the sentiment report states it.
+  - Accept: for a historical date, the report states that live social data was withheld.
+- [ ] T2.4 Analysts chosen per asset class · slice C · owns: tradingagents/fork/asset_class.py, tradingagents/fork/roles.py, tests/fork/test_asset_class.py, tests/e2e/test_crypto_e2e.py · deps: T1.2 · ETA 1h · attempts 0
+  - Accept: `classify()` → `us_equity|us_etf|crypto|non_us_equity`, from the Yahoo quoteType/suffix (fixture-tested) and cached.
+  - Accept: crypto gets analysts [market, sentiment, news]; the others get all four. A config override is possible.
+  - Accept: an offline E2E for BTC-USD runs without the fundamentals analyst and benchmarks against BTC-USD.
+- [ ] T2.5 `tradingagents scan` + run lock · slice D · owns: tradingagents/fork/scan.py, tradingagents/fork/lock.py, tradingagents/fork/cli.py, tests/fork/test_scan.py, tests/fork/test_lock.py · deps: T2.1, T2.2 · ETA 1h30 · attempts 0
+  - Accept: the scan merges ApeWisdom top (stocks + crypto) and StockTwits trending, plus one Grok X-buzz call (trending cashtags + narratives, JSON schema) when available. It ranks by normalised mention delta and writes JSON + markdown to `<fork home>/scans/`. `--top N` defaults to 15.
+  - Accept: with Grok down, a scan is still produced with `degraded: true`.
+  - Accept: `--analyze-top K` runs analyses sequentially for the top K symbols not in the watchlist.
+  - Accept: the global file lock `<fork home>/run.lock` (fcntl) makes a second holder fail fast with `AlreadyRunning`.
+
+## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: todo
+Milestone: the weekday timer runs the scan + watchlist, records every decision, and writes a digest. Lean profile measured.
+Gate: full + e2e green · tester runs `tradingagents daily` live once and reviews the digest · advisor sign-off → tag v0.4.0
+- [ ] T3.1 Decision-log store (SQLite, append-only) · slice A · owns: tradingagents/fork/store/**, tests/fork/test_store.py · deps: T1.6 · ETA 1h30 · attempts 0
+  - Accept: numbered migrations create the ARCHITECTURE schema idempotently, in WAL mode. SQL triggers reject UPDATE/DELETE on `decisions` (tested).
+  - Accept: a typed API writes runs, decisions, role_calls, x_payloads and scans, and reads the recent runs and ticker history.
+- [ ] T3.2 Record every analysis · slice A · owns: tradingagents/fork/recorder.py, tradingagents/graph/trading_graph.py (one post-propagate hook), tests/fork/test_recorder.py, tests/e2e/test_recording_e2e.py · deps: T3.1, T2.3 · ETA 1h · attempts 0
+  - Accept: every analysis path (CLI, scan-promoted, daily, dashboard job) writes its run/decision/role_calls/x_payload rows. `inputs_hash` is sha256 of the canonical prefetched inputs.
+  - Accept: `fork_usage.json` data lands in `role_calls`. A recorder failure never fails the analysis (it is logged instead).
+- [ ] T3.3 Doctor-before-daily health snapshot · slice B · owns: tradingagents/fork/health.py, tests/fork/test_health.py · deps: T1.5, T3.1 · ETA 45m · attempts 0
+  - Accept: `health.snapshot()` stores, per subscription, ok/expires_at in the DB, and flags a Grok expiry ≤48h. An invalid Grok login yields `grok_ok=false` without raising.
+- [ ] T3.4 systemd user timer + installer · slice C · owns: scripts/systemd/tradingagents-daily.service, scripts/systemd/tradingagents-daily.timer, scripts/install-timer.sh, tests/fork/test_systemd_units.py · deps: — · ETA 45m · attempts 0
+  - Accept: the timer has `OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York` and `Persistent=true`. The service runs `uv run --project <repo> tradingagents daily` with `TRADINGAGENTS_NO_UPDATE_CHECK=1`.
+  - Accept: `systemd-analyze calendar` validates the schedule (the test skips if it is unavailable).
+  - Accept: the installer is idempotent, supports `--uninstall` and prints the next trigger. Tests never enable the units.
+- [ ] T3.5 Watchlist + `tradingagents daily` + digest · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/cli.py, examples/watchlist.example.toml, pyproject.toml, uv.lock, tests/fork/test_daily.py, tests/fork/test_digest.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0
+  - Accept: reads `<fork home>/watchlist.toml` (warns above 10 symbols). Weekends and NYSE holidays → "market closed", exit 0 (`exchange_calendars`; test 2026-11-26).
+  - Accept: order of work: health snapshot → scan → tickers in sequence, under the run lock. A second instance exits 3 with "already running".
+  - Accept: one ticker's failure doesn't stop the rest. The run status is ok/degraded/failed.
+  - Accept: the digest is written to `<fork home>/digests/YYYY-MM-DD.md` + `.html` (escaped). It holds rating, one-line thesis, change vs the previous decision, degraded flags, and calls/tokens/time per provider.
+- [ ] T3.6 Quota-lean profile + measured budget · slice D · owns: tradingagents/fork/profiles.py, tests/fork/test_profiles.py, docs/probes/** · deps: T1.7, T3.2 · ETA 1h · attempts 0
+  - Accept: the `lean` profile is the default for daily: debate rounds 1, risk rounds 1, max tool rounds 8, and prefetched data reused within a day. `full` = upstream defaults.
+  - Accept: a live lean run of 2 tickers (`-m integration`) is recorded in docs/probes. It confirms ≤10 min median per ticker and that Opus is used only for the PM.
+- [?] T3.7 Owner enables the daily timer · slice — · owns: — · deps: T3.4, T3.5 · ETA 5m (owner) · attempts 0
+  - Accept: the owner reviews one manual `tradingagents daily` digest, then runs `scripts/install-timer.sh`. `systemctl --user list-timers` then shows the next run.
+
+## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: todo
+Milestone: a localhost dashboard showing runs, decisions, reports, scans and health, and triggering jobs through a single-worker queue.
+Gate: full + e2e (CLI + web) green · tester click-through with screenshots in docs/screenshots/phase-4/ · advisor sign-off (security) → tag v0.5.0
+- [ ] T4.1 Dashboard skeleton + pytest-playwright wiring · slice A · owns: tradingagents/fork/dashboard/__init__.py, tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/base.html, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/**, tradingagents/fork/cli.py, pyproject.toml, uv.lock, tests/e2e/web/conftest.py, tests/e2e/web/test_home.py, .claude/factory.json · deps: T3.1, T3.3 · ETA 1h30 · attempts 0
+  - Accept: `tradingagents dashboard` serves on 127.0.0.1:8765 and refuses non-loopback hosts. `/` renders the health banner + recent runs from a seeded DB.
+  - Accept: pytest-playwright runs with `--browser-channel chrome` (system Chrome, headless). The server runs on a free port with a seeded tmp DB. A screenshot is saved to `docs/screenshots/phase-4/home.png`.
+  - Accept: htmx is vendored with its version + licence header. A test asserts the page makes no non-localhost requests.
+  - Accept: factory.json changes: `app.start`/`app.url` point at the dashboard, and the `e2e` command runs the CLI and web e2e together.
+- [ ] T4.2 Runs, run detail, ticker history pages · slice B · owns: tradingagents/fork/dashboard/routes/runs.py, tradingagents/fork/dashboard/templates/runs.html, tradingagents/fork/dashboard/templates/run.html, tradingagents/fork/dashboard/templates/ticker.html, tests/fork/test_dash_runs.py, tests/e2e/web/test_runs.py · deps: T4.1 · ETA 1h30 · attempts 0
+  - Accept: the runs list shows status/duration/degraded badges. Run detail shows decisions plus role calls (provider/model/tokens/time). The ticker page shows the decision history.
+  - Accept: all DB text is autoescaped (XSS test with a `<script>` thesis).
+- [ ] T4.3 Report viewer · slice C · owns: tradingagents/fork/dashboard/routes/reports.py, tradingagents/fork/dashboard/templates/report.html, tests/fork/test_dash_reports.py, tests/e2e/web/test_reports.py · deps: T4.1 · ETA 1h · attempts 0
+  - Accept: serves files only from inside the results dir. `../`, absolute paths, encoded traversal and symlink escapes → 404 (unit tests).
+  - Accept: report HTML is served with CSP `script-src 'none'`.
+- [ ] T4.4 Scans + health pages · slice D · owns: tradingagents/fork/dashboard/routes/scans.py, tradingagents/fork/dashboard/routes/health.py, tradingagents/fork/dashboard/templates/scans.html, tradingagents/fork/dashboard/templates/health.html, tests/fork/test_dash_scans.py, tests/e2e/web/test_scans_health.py · deps: T4.1 · ETA 1h · attempts 0
+  - Accept: the scans list + detail show sources and the degraded flag. `/api/health` returns JSON. The banner warns when Grok expires within 48h (seeded) and when the last daily run is older than one trading day.
+- [ ] T4.5 Job queue + trigger runs from the browser · slice E · owns: tradingagents/fork/jobs.py, tradingagents/fork/dashboard/routes/jobs.py, tradingagents/fork/dashboard/templates/jobs.html, tests/fork/test_jobs.py, tests/e2e/web/test_jobs.py · deps: T4.1, T3.5 · ETA 2h · attempts 0
+  - Accept: `POST /jobs` validates its input: ticker `^[A-Z0-9.^=-]{1,15}$`, ISO date ≤ today, kind ∈ analysis|scan|daily. A foreign Origin/Host → 403.
+  - Accept: a single worker runs each job as a CLI subprocess under the shared run lock. Jobs stay queued while the timer holds the lock. Progress shows via HTMX polling of the log tail.
+  - Accept: cancelling a queued job → cancelled. Cancelling a running job → SIGTERM + cancelled. On restart, orphaned `running` jobs are marked failed.
+  - Accept: a web E2E triggers an offline analysis (fake CLIs + fixtures) and sees it complete.
+
+## Phase 5 — Forward scoring, A/B & upstream sync · branch phase/5-scoring · ETA 5h · status: todo
+Milestone: decisions are scored honestly forward, providers are compared on the final call, and upstream releases can be pulled in safely.
+Gate: full + e2e green · tester screenshots of the accuracy page · advisor sign-off → tag v0.6.0
+- [ ] T5.1 Settlement engine + `tradingagents settle` · slice A · owns: tradingagents/fork/scoring.py, tradingagents/fork/cli.py, tradingagents/fork/daily.py, tests/fork/test_scoring.py · deps: T3.5 · ETA 1h30 · attempts 0
+  - Accept: settles decisions older than h ∈ {1,5,20} trading days (exchange calendar; calendar days for crypto). Each settlement records ret, bench_ret (SPY / regional index / BTC-USD), excess and hit:
+    - Buy/Overweight → hit if excess > 0;
+    - Sell/Underweight → hit if excess < 0;
+    - Hold → hit if |excess| < 1%.
+  - Accept: settlement is idempotent and uses only prices dated ≤ the settle date (fixture tests). Daily runs `settle` first.
+- [ ] T5.2 Accuracy page · slice B · owns: tradingagents/fork/dashboard/routes/accuracy.py, tradingagents/fork/dashboard/templates/accuracy.html, tests/fork/test_dash_accuracy.py, tests/e2e/web/test_accuracy.py · deps: T5.1, T4.1 · ETA 1h · attempts 0
+  - Accept: shows hit-rate + mean excess by PM provider, asset class and horizon, with n. Groups with n<20 are labelled "not significant". Any historical backtest is labelled "contaminated: model knows the future".
+- [ ] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
+  - Accept: config `shadow.portfolio_manager = "chatgpt:deep"` (off by default) re-runs only the PM step on the alternate provider with identical inputs. It records a decision with `shadow=1` that is never shown as the main call; the accuracy page compares them.
+- [ ] T5.4 Upstream sync script · slice D · owns: scripts/sync-upstream.sh, tests/fork/test_sync_upstream.py · deps: — · ETA 45m · attempts 0
+  - Accept: the script:
+    - fetches upstream with `--no-tags`;
+    - creates `sync/upstream-<date>` from develop;
+    - merges upstream/main, runs full + e2e, and prints a conflict summary;
+    - never pushes and never touches main.
+  - Accept: tested against a temp git repo.

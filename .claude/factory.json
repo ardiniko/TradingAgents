@@ -1,0 +1,13 @@
+{
+  "name": "TradingAgents",
+  "checks": {
+    "format": "scripts/ruff-file.sh imports",
+    "lint": "scripts/ruff-file.sh lint",
+    "related": "scripts/related-tests.sh",
+    "full": "uv run --quiet pytest -q --no-header -p no:cacheprovider",
+    "e2e": "uv run --quiet pytest -m e2e -q --no-header -p no:cacheprovider"
+  },
+  "app": { "start": "uv run tradingagents", "url": "" },
+  "version": "FORK_VERSION",
+  "branches": { "stable": "main", "integration": "develop" }
+}
