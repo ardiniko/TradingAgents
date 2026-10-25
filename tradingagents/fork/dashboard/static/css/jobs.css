@@ -1,0 +1,73 @@
+/* T4.5 Jobs: queue, add-job form, live log. Extends the night-desk tokens in ../app.css; no new colours. */
+
+.jb-head { display: flex; flex-direction: column; gap: 2px; }
+.jb-title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.jb-lede { margin: 0; color: var(--text-dim); max-width: 72ch; }
+.jb-back { margin: 0 0 -6px; font-size: 13px; }
+
+.jb-layout { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: var(--gap); align-items: start; }
+.jb-main, .jb-live { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+
+/* ---- add-job form ------------------------------------------------------------------------- */
+.jb-form { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 16px; }
+.jb-kinds { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.jb-legend { padding: 0; margin-bottom: 6px; color: var(--text-faint); font-size: 12px; }
+.jb-kind { display: flex; cursor: pointer; }
+.jb-kind input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.jb-kind-body { flex: 1; display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; background: var(--panel-2);
+  border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: var(--r); }
+.jb-kind:hover .jb-kind-body { border-color: var(--line-strong); border-left-color: var(--ice-dim); }
+.jb-kind input:checked + .jb-kind-body { border-color: var(--ice-dim); border-left-color: var(--ice);
+  background: color-mix(in srgb, var(--ice) 7%, var(--panel-2)); }
+.jb-kind input:focus-visible + .jb-kind-body { outline: 2px solid var(--ice); outline-offset: 2px; }
+.jb-kind-name { font-weight: 600; color: var(--text); }
+.jb-kind-hint { font-size: 12px; color: var(--text-dim); }
+
+/* ticker and date only matter for an analysis; CSS alone swaps them (no script) */
+.jb-form:not(:has(input[value="analysis"]:checked)) .jb-analysis { display: none; }
+.jb-analysis { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.jb-field { display: flex; flex-direction: column; gap: 4px; color: var(--text-faint); font-size: 12px; }
+.jb-input { padding: 7px 10px; font-size: 14px; color: var(--text); background: var(--ink); color-scheme: dark;
+  border: 1px solid var(--line-strong); border-radius: var(--r); width: 100%; }
+.jb-input:hover { border-color: var(--ice-dim); }
+.jb-input#job-ticker { text-transform: uppercase; font-size: 16px; font-weight: 700; letter-spacing: 0.02em; }
+.jb-input[aria-invalid="true"] { border-color: var(--neg); }
+.jb-note { margin: 0; font-size: 12px; color: var(--text-dim); max-width: 46ch; }
+.jb-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.jb-limits { font-size: 12px; }
+.btn-primary { cursor: pointer; font: inherit; border-color: var(--ice-dim); color: var(--ice);
+  background: color-mix(in srgb, var(--ice) 8%, var(--panel-2)); }
+.btn-primary:hover:not(:disabled) { border-color: var(--ice); }
+
+/* ---- queue table -------------------------------------------------------------------------- */
+.jb-inline { display: inline; margin: 0; }
+.jb-cancel { cursor: pointer; font: inherit; font-size: 12px; padding: 2px 10px; color: var(--text-dim); }
+.jb-cancel:hover { color: var(--neg); border-color: var(--neg); }
+.jb-why { display: block; font-size: 12px; margin-top: 2px; }
+.jb-wait { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--text-dim); font-size: 13px; }
+.jb-status { display: inline-flex; align-items: center; gap: 6px; }
+.jb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); animation: jb-pulse 1.4s ease-in-out infinite; }
+@keyframes jb-pulse { 50% { opacity: .25; } }
+.jb-status-cancelled { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--tone) 60%, transparent); }
+
+/* ---- live log: the one memorable element - a dark terminal glass with a status rule ---------- */
+.jb-log-card { border-left: 3px solid var(--tone, var(--line-strong)); }
+.jb-log { position: relative; background: var(--ink); height: 300px; overflow: auto; padding: 10px 16px;
+  display: flex; flex-direction: column-reverse;   /* newest line stays in view as the log grows */ }
+.jb-pre { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text); white-space: pre-wrap;
+  overflow-wrap: anywhere; }
+.jb-quiet { margin: auto 0; padding: 0; color: var(--text-faint); font-size: 13px; }
+.jb-bar { position: absolute; top: 0; left: 0; right: 0; width: 100%; height: 2px; border-radius: 0; }
+.jb-trunc { margin: 0; padding: 6px 16px; font-size: 12px; border-top: 1px solid var(--line); }
+
+/* ---- detail strip --------------------------------------------------------------------------- */
+.jb-strip { border-left-color: var(--tone, var(--ice)); }
+.jb-strip-id { display: flex; align-items: center; gap: 12px; }
+.jb-strip-actions { margin-left: auto; }
+
+@media (max-width: 1100px) {
+  .jb-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .jb-log { height: 260px; }
+}
