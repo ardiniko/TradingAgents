@@ -61,6 +61,7 @@ ENQUEUE_INTERVAL = 5.0          # seconds between two enqueues (dashboard-wide)
 LOCK_RETRY = 30.0               # seconds before a lock-blocked job is tried again
 POLL = 1.0                      # idle worker poll
 TIMEOUTS = {"analysis": scan.ANALYSIS_TIMEOUT, "scan": 3600, "daily": 4 * 3600}
+NULL_PID_ORPHAN_AGE = 600.0     # seconds a claimed-but-unspawned (pid NULL) row is spared by recovery
 TAIL_LINES = 200
 TAIL_BYTES = 64 * 1024
 LOCK_EXIT_CODE = 3              # what ``scan`` exits with when the run lock is taken
@@ -270,10 +271,22 @@ def recover_orphans(conn: Any, grace: float = scan.KILL_GRACE, home: str | os.Pa
         return []
 
 
+def _null_pid_is_stale(job: Job) -> bool:
+    """A running row with no pid is only an orphan once it is older than NULL_PID_ORPHAN_AGE."""
+    stamp = job.started_at or job.created_at
+    try:
+        started = datetime.fromisoformat(stamp).replace(tzinfo=UTC)
+    except (TypeError, ValueError):
+        return True
+    return (datetime.now(UTC) - started).total_seconds() > NULL_PID_ORPHAN_AGE
+
+
 def _recover_locked(conn: Any, grace: float) -> list[int]:
     fixed = []
     for job in store.list_jobs(conn, status="running", limit=1000):
         pid = job.pid
+        if not pid and not _null_pid_is_stale(job):
+            continue   # claimed but not spawned yet: another dashboard's worker is mid-handoff (T4.14)
         if pid and pid != os.getpid() and pid_alive(pid) and _is_our_group_leader(pid):
             _kill_orphan_group(pid, grace * 3 if job.kind in ("scan", "daily") else grace)
         store.update_job(conn, job.id, status="failed", error_category="orphaned", pid=None)
@@ -413,7 +426,7 @@ class Worker:
             except AlreadyRunning:
                 self._next_try = self.monotonic() + self.lock_retry
                 return "lock_held"
-            job = store.claim_next_job(conn, pid=os.getpid())
+            job = store.claim_next_job(conn, pid=None)   # pid is set after spawn (child's own pid), T4.14
             if job is None:   # cancelled between the peek and the claim
                 return "idle"
             if job.kind != "analysis":

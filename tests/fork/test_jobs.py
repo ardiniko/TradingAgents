@@ -626,6 +626,9 @@ def test_orphaned_running_jobs_are_failed_when_the_worker_starts(paths, conn, ch
         store.update_job(conn, gone_job, pid=dead.pid)
         store.update_job(conn, live_job, pid=alive.pid)
         store.update_job(conn, mine, pid=os.getpid())   # a previous dashboard that had our pid
+        # T4.14: a NULL-pid row is only an orphan once it is old enough
+        conn.execute("UPDATE jobs SET started_at = '2000-01-01T00:00:00' WHERE id = ?", (nopid,))
+        conn.commit()
         queued = queue(conn, paths)
         worker = worker_for(paths)
         worker.poll = 5.0
