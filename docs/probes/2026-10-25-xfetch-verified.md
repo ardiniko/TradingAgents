@@ -18,3 +18,10 @@ The same run showed `wall_ms` and the token usage are captured on a rejected run
 - (a) ok fetch with at least one completed `x_*` call: NOT yet observed live. L2 had 8 `x_*` calls but was rejected by the bug above.
 - (b) no completed non-`x_*` call: L2 stream contained none besides the label artefact (checked by name counts of rawOutput names in the session history), consistent with the denylist holding.
 - Follow-up: one more live run of `uv run pytest -m integration tests/integration/test_x_live.py -s` with the fix, when budget allows. Expect about 70 s and about 50k tokens per fetch.
+
+## L3: verification run by main after merge (2026-10-25)
+
+- Command: `uv run pytest -m integration tests/integration/test_x_live.py -s`, giving **1 passed in 120.51s**.
+- Outcome: `status ok`, reason none, completed calls `x_keyword_search` ×6 and `x_semantic_search` ×1, `foreign_tools` empty.
+- Wall: 119,296 ms. Tokens: 43,213 total (input 14,845 · output 7,120 · reasoning 6,041 · cache read 21,248).
+- Acceptance (a) and (b): **met live**. The rawOutput.name fix is confirmed on a healthy run.

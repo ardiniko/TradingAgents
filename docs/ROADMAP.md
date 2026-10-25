@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 61% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 64% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -154,7 +154,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
 - [x] T2.6 Phase 1 should-fixes: doctor grok probes isolated + ChatGPT retries pinned · slice E · owns: tradingagents/fork/doctor.py, tradingagents/fork/providers/registry.py, tests/fork/test_phase1_followups.py · deps: — · ETA 30m · attempts 0
   - Accept: `doctor.scrubbed_env("grok")` returns `grok_build.isolate_env(environ)`, so the `--version`/`models` probes run with the same isolated env as the app (advisor gate 1 round 2). Test asserts the GROK_* isolation switches are present in the probe env.
   - Accept: the fork-built ChatGPT client (registry `chatgpt` factory) has its SDK `max_retries` pinned to 0 when the fork is on, so a 429 reaches the fallback chain without SDK backoff delays. Upstream's own retry settings are untouched when the fork is off. Check where upstream passes `max_retries` (TRADINGAGENTS_LLM_MAX_RETRIES) and document it. Test both.
-- [~] T2.7 X fetch live verification + T2.1 leftovers · slice F · owns: tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/providers/grok_build.py, tests/fork/test_x_grok_followups.py, tests/integration/test_x_live.py, docs/probes/** (new files only) · deps: T2.1 · ETA 45m · attempts 0
+- [x] T2.7 X fetch live verification + T2.1 leftovers · slice F · owns: tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/providers/grok_build.py, tests/fork/test_x_grok_followups.py, tests/integration/test_x_live.py, docs/probes/** (new files only) · deps: T2.1 · ETA 45m · attempts 0
   - Accept: `x_grok` no longer imports private `grok_build` helpers (`_NO_TOOL`, `_classify`, `_json_in_text`). They become public, documented functions in grok_build, and existing tests stay green.
   - Accept: usage (tokens, wall ms) is captured on every X fetch, including rejected or unavailable runs, and exposed on the result for T3.2 accounting.
   - Accept: the `-m integration` test `tests/integration/test_x_live.py` (a) makes one live X fetch for NVDA and asserts `status ok` with ≥1 completed `x_*` tool call, which verifies the T2.1 `tools_unverified()` fix live; (b) asserts the stream shows no non-`x_*` tool call. Run once (≤2 live calls including one retry on an xAI 5xx "capacity" error, MISTAKES #18) and record wall ms/tokens/outcome in `docs/probes/2026-10-25-xfetch-verified.md`, with no post text.

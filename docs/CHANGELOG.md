@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T2.7 X fetch live verification + T2.1 leftovers (v0.2.6)
 - T2.3 Sentiment analyst hook + degraded flags (v0.2.5)
 - T2.1 X sentiment fetch via Grok (v0.2.4)
 - T2.4 Analysts chosen per asset class (v0.2.3)
