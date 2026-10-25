@@ -2,13 +2,19 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- **All 6 phases released**: v0.1.0 (P0 baseline), v0.2.0 (P1 subscriptions), v0.3.0 (P2 X sentiment + scan), v0.4.0 (P3 daily), v0.5.0 (P4 dashboard), v0.6.0 (P5 scoring). Every gate passed with advisor sign-off. `develop` holds everything and is pushed. `main` is untouched until the owner runs `/approve`.
-- Timer: live on the release clone `~/.tradingagents/release/v0.4.0` (no settle). Next run Mon 2026-10-26 12:00 GMT. Moving it to v0.6.0 needs owner sign-off (T6.1, RUNBOOK "Pending owner sign-off").
-- Next (unattended-safe): follow-ups T5.9 (non-US benchmark entry forward) and T4.14 (job pid=None until spawn).
+- **All 7 phases released**: v0.1.0 (P0 baseline), v0.2.0 (P1 subscriptions), v0.3.0 (P2 X sentiment + scan), v0.4.0 (P3 daily), v0.5.0 (P4 dashboard), v0.6.0 (P5 scoring), v0.7.0 (P6 follow-ups). Every gate passed with advisor sign-off. `develop` holds everything and is pushed. `main` is untouched until the owner runs `/approve`.
+- Timer: live on the release clone `~/.tradingagents/release/v0.4.0` (no settle). Next run Mon 2026-10-26 12:00 GMT. Moving it to v0.7.0 needs owner sign-off (T6.1, RUNBOOK "Pending owner sign-off").
+- Next: nothing unblocked. Optional later items are in ROADMAP Phase 6 "Later".
 - Owner items: T6.1 timer roll-forward; T6.2 keep or remove the stray run #2 / decision 11; T6.3 `/approve`; optional `loginctl enable-linger x`; workspace trust for `factory overnight`; the factory `has_code` SIGPIPE fix (MISTAKES #24).
 - Factory check may falsely skip (MISTAKES #24): verify directly with uv.
 
 ## Log (latest first)
+- 2026-10-25 11:10 GMT Follow-ups gate PASS (advisor scoped round 2, DECISIONS #58) → v0.7.0 tagged, phase/6-followups merged to develop. RUNBOOK T6.1 roll-forward now targets v0.7.0.
+- 2026-10-25 11:05 GMT Follow-ups gate: tester PASS on a DB copy (9/9 real cards priced within 4 s, 0 console/CSP errors, 0 ≥400, fragment 404/403 checks pass; seeded evidence docs/screenshots/phase-6/overview.png). Advisor PASS WITH FIXES (DECISIONS #57) → T4.17 (fragment backoff, v0.6.5) and T4.16 (spare young scan/daily rows, v0.6.6) merged. 6da2a49: full 2674 passed / 1 skipped, e2e 91, ruff clean. Scoped re-check running → v0.7.0.
+- 2026-10-25 10:40 GMT T4.15 merged (attempt 2: also refreshes stale cards; the fragment never re-triggers itself). Main widened the e2e price seed's cached range to today-75d so seeded cards are truly fresh. Full 2664 passed / 1 skipped, e2e 91, ruff clean → v0.6.4.
+- 2026-10-25 10:33 GMT T3.11 merged: start stamped in `begin_checkpoint` (covers `propagate` and the interactive CLI, which bypasses propagate), passed to `start_run` for standalone runs only; attached runs and `decided_at` unchanged. Full 2653 passed / 1 skipped, e2e 90, ruff clean → v0.6.3. T4.15 sent back once: stale (non-empty) cached cards also need a lazy refresh, or the Overview freezes on day-1 prices.
+- 2026-10-25 10:28 GMT T4.14 merged: claim with pid NULL, child pid set after spawn, NULL-pid rows younger than NULL_PID_ORPHAN_AGE (600 s) are spared by recovery; two older orphan tests backdated on purpose. Full 2644 passed / 1 skipped, ruff clean → v0.6.2.
+- 2026-10-25 10:24 GMT T5.9 merged on phase/6-followups. Main changed the benchmark entry to search forward from the own entry bar (c0[0]) instead of the nominal entry date, plus a test that fails on the old line. Full suite 2640 passed / 1 skipped, ruff clean → v0.6.1. A real-data dashboard review (DB copy) found two more defects → T4.15 (Overview cards show "no prices" until the ticker page is opened) and T3.11 (standalone CLI runs show 0s duration); both running.
 - 2026-10-25 ~10:50 Phase 5 gate PASS (round 3, DECISIONS #56) → v0.5.0 (Phase 4) + v0.6.0 (Phase 5) tagged on the integration line and merged to develop. Follow-ups T5.9, T4.14; owner items T6.1–T6.3. RUNBOOK has the guarded v0.4.0 → v0.6.0 timer roll-forward.
 - 2026-10-25 ~10:35 T5.8 + T4.13 merged. 8e941a8: 2635 passed, e2e 90, ruff clean. Round-3 evidence on a DB copy (owner DB settlements = 0; 0 due; future as_of → exit 2). Phase 5 round-3 re-check running → then release v0.5.0 + v0.6.0, merge to develop, push.
 - 2026-10-25 Phase 4 gate PASS (round 2, DECISIONS #55). Waiting on T5.8 → Phase 5 scoped re-check → release v0.5.0 + v0.6.0 → develop.

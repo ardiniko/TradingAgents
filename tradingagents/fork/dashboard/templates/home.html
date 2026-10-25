@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_components.html" as c %}
+{% import "_home_price.html" as hp %}
 {% block title %}Overview{% endblock %}
 {% block content %}
 
@@ -43,7 +44,7 @@
     {% call c.card("Watchlist", meta=(watchlist.cards | length ~ " symbols"), id="watchlist") %}
       {% if watchlist.cards %}
       {% if not watchlist.cached %}
-      <p class="cache-note" id="no-price-cache">No price cache yet. Sparklines fill in after the first chart view or daily run.</p>
+      <p class="cache-note" id="no-price-cache">No price cache yet. Cards load their own prices; a card that can't reach the price source says so.</p>
       {% endif %}
       <ul class="tiles">
         {% for w in watchlist.cards %}
@@ -55,17 +56,7 @@
           <p class="tile-thesis"{% if w.thesis %} title="{{ w.thesis }}"{% endif %}>
             {% if w.thesis %}{{ w.thesis }}{% elif w.rating %}No thesis recorded.{% else %}No decision yet. Run an analysis to fill this card.{% endif %}
           </p>
-          <a class="tile-chart" href="/tickers/{{ w.symbol | urlencode }}/detail" aria-label="{{ w.symbol }} price chart and detail">
-            {{ c.sparkline(w.spark, slot=w.symbol, label=w.symbol ~ " 30-session close") }}
-            <span class="tile-quote num">
-              {% if w.last is not none %}
-              <span class="tile-close">{{ "{:,.2f}".format(w.last) }}</span>
-              {% if w.delta is not none %}<span class="tile-delta tone-{{ w.delta_tone }}">{{ "{:+.2f}".format(w.delta) }}%</span>{% endif %}
-              {% else %}
-              <span class="dim">no prices</span>
-              {% endif %}
-            </span>
-          </a>
+          {% if w.spark %}{{ hp.block(w.symbol, w) }}{% else %}{{ hp.lazy(w.symbol) }}{% endif %}
           <div class="tile-foot">
             <span class="tile-date num">{{ w.trade_date or "no trade date" }}</span>
             {% if w.degraded %}{{ c.badge("degraded", "warn", w.degraded | join(", ")) }}{% endif %}

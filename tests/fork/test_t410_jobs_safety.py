@@ -6,7 +6,7 @@ import signal
 import subprocess
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -159,6 +159,10 @@ def _running_job(conn, paths, pid):
     jid = queue(conn, paths)
     store.claim_next_job(conn)
     store.update_job(conn, jid, pid=pid)
+    # backdate past YOUNG_JOB_AGE: recovery spares young scan/daily rows (T4.16)
+    old = (datetime.now(UTC) - timedelta(seconds=jm.YOUNG_JOB_AGE + 60)).strftime("%Y-%m-%dT%H:%M:%S")
+    conn.execute("UPDATE jobs SET started_at = ? WHERE id = ?", (old, jid))
+    conn.commit()
     return jid
 
 

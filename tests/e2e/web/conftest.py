@@ -63,7 +63,8 @@ def _seed_prices(home: Path) -> None:
             close = base * (1 + drift * i) * (1 + 0.018 * math.sin(i / 2.3 + n))
             bars.append({"time": (start + timedelta(days=i)).isoformat(), "open": close * 0.998,
                          "high": close * 1.01, "low": close * 0.99, "close": close, "volume": 1_000_000})
-        prices.write_cache(prices.default_cache_dir(home), symbol, bars, start, today)
+        # the entry claims the Overview card's whole window (today-70d) so seeded cards count as fresh
+        prices.write_cache(prices.default_cache_dir(home), symbol, bars, today - timedelta(days=75), today)
 
 
 def seed_dashboard(db: Path, home: Path) -> None:

@@ -252,14 +252,33 @@ def _banner_view(snap: Any, now: datetime) -> list[dict[str, str]]:
 
 
 def _spark_view(symbol: str, home: Path, now: datetime) -> dict[str, Any]:
-    closes = prices.sparkline_points(symbol, 30, cache_dir=prices.default_cache_dir(home), now=now,
-                                     allow_fetch=False)
+    # Same window as ``prices.sparkline_points(symbol, 30)``, but ohlcv tells us whether the cache is stale.
+    today = now.date()
+    n = 30
+    try:
+        result = prices.ohlcv(symbol, today - timedelta(days=n * 2 + 10), today,
+                              cache_dir=prices.default_cache_dir(home), now=now, allow_fetch=False)
+        closes = [b["close"] for b in result.bars][-n:]
+        stale = result.stale
+    except Exception:
+        closes, stale = [], False
+    return price_view(closes, refresh=stale)
+
+
+def price_view(closes: list[float], error: str | None = None, refresh: bool = False) -> dict[str, Any]:
+    """Template data for one card's price block (sparkline, last close, change); shared with T4.15.
+
+    ``error`` is a price-source error category (shown as ``data-error``); ``refresh`` marks stale
+    values that the block should re-fetch lazily.
+    """
     if len(closes) < 2:
-        return {"spark": None, "last": None, "delta": None, "delta_tone": "mute"}
+        return {"spark": None, "last": None, "delta": None, "delta_tone": "mute", "error": error,
+                "refresh": False}
     last, prev = closes[-1], closes[-2]
     delta = (last / prev - 1) * 100 if prev else None
     tone = "mute" if delta is None or abs(delta) < 0.005 else ("pos" if delta > 0 else "neg")
-    return {"spark": closes, "last": last, "delta": delta, "delta_tone": tone}
+    return {"spark": closes, "last": last, "delta": delta, "delta_tone": tone, "error": error,
+            "refresh": refresh}
 
 
 def _watchlist_view(conn: Any, home: Path, now: datetime) -> dict[str, Any]:
