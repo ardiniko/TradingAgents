@@ -327,9 +327,41 @@ def _dir_sections(report: SavedReport, results: Path) -> dict[str, str]:
     return found
 
 
-def _empty(request: Request, header: dict) -> HTMLResponse:
-    return render(request, "report.html", status_code=404, page_title="Report", report=header, source=None,
-                  toc=[], sections=[], original=None, folder=None)
+def resolve_decision_report(request: Request, decision: Decision) -> tuple[dict[str, str], SavedReport | None, str]:
+    """(sections, saved folder, source) for a decision: the saved report first, else its state log."""
+    results = Path(request.app.state.results_dir)
+    saved = report_for_decision(request, decision)
+    found = _dir_sections(saved, results) if saved else {}
+    if found:
+        return found, saved, "report"
+    return sections_from_state(find_state_log(request, decision)), None, "state_log"
+
+
+def report_resolvable(request: Request, decision: Decision) -> bool:
+    """True when ``/decisions/{id}/report`` has something to show (never raises)."""
+    try:
+        return bool(resolve_decision_report(request, decision)[0])
+    except Exception:   # noqa: BLE001 - a link check must not break the page that asks
+        return False
+
+
+def missing_reason(request: Request, decision: Decision) -> str:
+    results = Path(request.app.state.results_dir)
+    if decision.report_path:
+        run_dir = Path(decision.report_path)
+        if not _inside(run_dir, results):
+            return ("The run saved its files outside this dashboard's results directory "
+                    "(the run used a temporary results dir), so they cannot be shown.")
+        if not run_dir.is_dir():
+            return "The run's results folder no longer exists; it may have been cleaned up."
+    return ("No saved report folder or run state log matches this decision. Reports are written only "
+            "when report saving is on for the run.")
+
+
+def _empty(request: Request, header: dict, *, thesis: str | None, reason: str) -> HTMLResponse:
+    # The decision exists, so this is a normal page (200), not a 404.
+    return render(request, "report.html", page_title="Report", report=header, source=None, toc=[], sections=[],
+                  original=None, folder=None, missing={"thesis": thesis, "reason": reason})
 
 
 # --- pages ------------------------------------------------------------------------------------------------
@@ -375,18 +407,12 @@ def decision_report(request: Request, conn: Conn, decision_id: int) -> HTMLRespo
         raise HTTPException(status_code=404)
     decision = Decision.from_row(row)
     results = Path(request.app.state.results_dir)
-    saved = report_for_decision(request, decision)
-    found = _dir_sections(saved, results) if saved else {}
-    source = "report"
-    if not found:
-        saved = None
-        found = sections_from_state(find_state_log(request, decision))
-        source = "state_log"
+    found, saved, source = resolve_decision_report(request, decision)
     header = {"ticker": decision.ticker.upper(), "rating": decision.rating, "tone": rating_tone(decision.rating),
               "trade_date": decision.trade_date, "decided_at": decision.decided_at,
               "decision_id": decision.id, "run_id": decision.run_id,
               "saved_at": saved.at.isoformat() if saved else None}
     if not found:
-        return _empty(request, header)
+        return _empty(request, header, thesis=decision.thesis, reason=missing_reason(request, decision))
     ctx = _page_context(found=found, folder=saved, results_dir=results, source=source, report=header)
     return render(request, "report.html", page_title=f"{header['ticker']} report", **ctx)

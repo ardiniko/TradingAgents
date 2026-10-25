@@ -196,9 +196,14 @@ def seed(db) -> dict:
         roles = {"trader": {"provider": "claude_code", "model": "opus", "effort": "high",
                             "fallback": [{"provider": "chatgpt", "model": "gpt-5"}]},
                  "research_manager": {"provider": "chatgpt", "model": "gpt-5", "effort": "medium"}}
+        # T4.9: the "Full report" link only shows for a resolvable report (a state log under <db dir>/results)
+        run_dir = Path(db).parent / "results" / "NVDA" / "2026-10-26"
+        run_dir.mkdir(parents=True)
+        (run_dir / "full_states_log_2026-10-26.json").write_text(json.dumps({"final_trade_decision": "Buy"}))
         ids["d3"] = store.add_decision(conn, run_id=run3, ticker="NVDA", trade_date="2026-10-26", rating="Buy",
                                        thesis=f"Demand outruns supply. {XSS}", asset_class="equity",
-                                       role_map=roles, decided_at="2026-10-26T06:30:00")
+                                       role_map=roles, decided_at="2026-10-26T06:30:00",
+                                       report_path=str(run_dir))
         ids["run3"] = run3
         store.add_x_payload(conn, run_id=run3, ticker="NVDA", status="ok", cashtag="$NVDA",
                             fetched_at="2026-10-26T06:10:00", payload={

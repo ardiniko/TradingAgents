@@ -176,8 +176,8 @@ def test_original_file_route_headers_in_browser(page: Page, dash, seeded):
 
 def test_decision_without_report_shows_empty_state(page: Page, dash, seeded, screenshots):
     response = page.goto(f"{dash.url}/decisions/{seeded['msft']}/report", wait_until="networkidle")
-    assert response.status == 404
-    expect(page.locator(".empty")).to_contain_text("No saved report for this decision")
+    assert response.status == 200    # T4.9: the decision exists
+    expect(page.locator(".empty")).to_contain_text("The report files are not available")
     expect(page.locator("#report-head")).to_contain_text("MSFT")
 
 
