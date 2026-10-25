@@ -106,6 +106,8 @@ class ChatClaudeCode(BaseChatModel):
     max_retries: int = 2
     claude_bin: str = "claude"
     tools: list[dict] = []
+    extra_args: list[str] = []  # fork seam: appended to the claude argv
+    env: dict | None = None  # fork seam: None inherits the parent environment
 
     @property
     def _llm_type(self) -> str:
@@ -126,6 +128,7 @@ class ChatClaudeCode(BaseChatModel):
             cmd += ["--effort", self.effort]
         if schema:
             cmd += ["--json-schema", json.dumps(schema)]
+        cmd += self.extra_args
         last_error = None
         # An empty working directory keeps any CLAUDE.md out of the prompt.
         with tempfile.TemporaryDirectory(prefix="ta-claude-") as cwd:
@@ -133,7 +136,7 @@ class ChatClaudeCode(BaseChatModel):
                 try:
                     done = subprocess.run(
                         cmd, input=prompt, capture_output=True, text=True,
-                        timeout=self.timeout, cwd=cwd,
+                        timeout=self.timeout, cwd=cwd, env=self.env,
                     )
                     reply = json.loads(done.stdout)
                     _log_usage(self.model, reply)
