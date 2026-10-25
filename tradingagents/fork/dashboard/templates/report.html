@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/reports.css">{% endblock %}
+{% block content %}
+{% set tone = report.tone if report and report.tone else "mute" %}
+<header class="report-head tone-{{ tone }}" id="report-head">
+  <div class="report-id">
+    <h1 class="report-symbol num">{{ report.ticker if report else "Report" }}</h1>
+    {% if report and report.rating %}{{ c.rating(report.rating) }}{% endif %}
+  </div>
+  {% if report %}
+  <dl class="report-facts">
+    {% if report.trade_date %}<div class="fact"><dt>Trade date</dt><dd class="num">{{ report.trade_date }}</dd></div>{% endif %}
+    {% if report.decided_at %}<div class="fact"><dt>Decided</dt><dd class="num">{{ report.decided_at | stamp }} UTC</dd></div>{% endif %}
+    {% if report.saved_at and source == "report" %}<div class="fact"><dt>Report saved</dt><dd class="num">{{ report.saved_at | stamp }} UTC</dd></div>{% endif %}
+    <div class="fact"><dt>Source</dt><dd>{% if source == "report" %}Saved report folder{% elif source == "state_log" %}Run state log{% else %}None found{% endif %}</dd></div>
+    {% if report.run_id %}<div class="fact"><dt>Run</dt><dd class="num">#{{ report.run_id }}</dd></div>{% endif %}
+  </dl>
+  {% endif %}
+  <p class="report-back"><a href="/reports">All saved reports</a></p>
+</header>
+
+{% if not sections %}
+{% call c.card("Report") %}
+  {{ c.empty("No saved report for this decision" if report and report.decision_id else "This report folder is empty",
+             "Analyses write their report to a folder under the results directory. Run the analysis again with report saving on, or open another report from the list.") }}
+{% endcall %}
+{% else %}
+{% if source == "state_log" %}
+{{ c.notice("No saved report folder matched this decision, so these sections come from the run's state log.", "info") }}
+{% endif %}
+<div class="report-layout">
+  <nav class="toc" aria-label="Report sections">
+    {% for group in toc %}
+    <p class="toc-group">{{ group.title }}</p>
+    <ol class="toc-list">
+      {% for item in group["items"] %}
+      <li><a href="#{{ item.id }}">{{ item.label }}</a></li>
+      {% endfor %}
+    </ol>
+    {% endfor %}
+    {% if original and original.html %}
+    <p class="toc-group">Original</p>
+    <ol class="toc-list"><li><a href="#sec-original">Original HTML report</a></li></ol>
+    {% endif %}
+  </nav>
+
+  <div class="report-body">
+    {% for s in sections %}
+    <section class="rsec" id="{{ s.id }}" data-section="{{ s.id }}">
+      <details{% if s.open %} open{% endif %}>
+        <summary><span class="rsec-title">{{ s.label }}</span><span class="rsec-group">{{ s.group }}</span></summary>
+        <div class="md">{{ s.html }}</div>
+      </details>
+    </section>
+    {% endfor %}
+
+    {% if original %}
+    <section class="rsec rsec-original" id="sec-original">
+      <details>
+        <summary><span class="rsec-title">Original HTML report</span><span class="rsec-group">Sandboxed, no scripts</span></summary>
+        <p class="orig-links">
+          {% if original.html %}<a href="{{ original.html }}" target="_blank" rel="noopener noreferrer">Open in a new tab</a>{% endif %}
+          {% if original.md %}<a href="{{ original.md }}" target="_blank" rel="noopener noreferrer">Markdown file</a>{% endif %}
+        </p>
+        {% if original.html %}
+        <iframe class="orig-frame" sandbox src="{{ original.html }}" title="Original HTML report" loading="lazy"></iframe>
+        {% endif %}
+      </details>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
