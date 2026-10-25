@@ -13,12 +13,14 @@ import os
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from tradingagents.dataflows.symbols import normalize_symbol
+from tradingagents.dataflows.symbols import crypto_base, normalize_symbol
 
 logger = logging.getLogger(__name__)
 
 US_EQUITY, US_ETF, CRYPTO, NON_US_EQUITY = "us_equity", "us_etf", "crypto", "non_us_equity"
 ASSET_CLASSES = (US_EQUITY, US_ETF, CRYPTO, NON_US_EQUITY)
+# Not a configurable class: the identity lookup could not resolve the symbol (T2.8).
+UNKNOWN = "unknown"
 
 CRYPTO_BENCHMARK = "BTC-USD"
 CRYPTO_QUOTES = ("USD", "USDT", "USDC", "EUR", "GBP", "BTC", "ETH")
@@ -84,8 +86,9 @@ def classify(symbol: str, *, info: Mapping[str, Any] | None = None) -> str:
     """The asset class of ``symbol``.
 
     Suffix first, then ``info`` (a Yahoo ``{"quoteType", "exchange"}`` mapping; looked up when
-    omitted, fail-open). Answers from a lookup are cached per process; a failed lookup
-    defaults to ``us_equity`` and is not cached. Injected ``info`` is never cached.
+    omitted). Answers from a lookup are cached per process. A lookup that cannot resolve the
+    symbol gives ``crypto`` for a known bare crypto base, else ``unknown`` (not cached).
+    Injected ``info`` is never cached (an empty mapping means ``us_equity``).
     """
     canonical = str(normalize_symbol(symbol) or "").strip().upper()
     by_suffix = _by_suffix(canonical)
@@ -102,7 +105,9 @@ def classify(symbol: str, *, info: Mapping[str, Any] | None = None) -> str:
         fetched = None
     result = _by_info(fetched) if fetched else None
     if result is None:
-        return US_EQUITY
+        # Not resolvable: a bare known crypto base is crypto, anything else is unknown
+        # (X-only tickers such as ZEC or HYPE). Not cached: the lookup is asked again.
+        return CRYPTO if crypto_base(f"{canonical}-USD") else UNKNOWN
     _cache[canonical] = result
     return result
 
@@ -142,6 +147,8 @@ def analysts_for(symbol: str, requested: Sequence[str], config: Mapping[str, Any
     if not _fork_on(config, environ):
         return requested
     kind = classify(symbol)
+    if kind == UNKNOWN:  # an explicit user run is treated like a US equity
+        kind = US_EQUITY
     allowed = _allowed_by_class(config).get(kind)
     if allowed is None:
         return requested

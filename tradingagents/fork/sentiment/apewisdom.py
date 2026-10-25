@@ -51,9 +51,14 @@ class ApeResult(BaseModel):
     reason: str | None = None  # fixed category: timeout|network_error|http_error|parse_error|...
 
 
-class _Failure(Exception):
+class ApeFailure(Exception):
+    """A page fetch failed; ``reason`` is a fixed category (never response text)."""
+
     def __init__(self, reason: str):
         self.reason = reason
+
+
+_Failure = ApeFailure  # old private name
 
 
 _cache: dict[tuple[str, int, str], tuple[list[ApeEntry], int]] = {}
@@ -101,7 +106,11 @@ def _entry(row) -> ApeEntry | None:
         return None
 
 
-def _page(flt: str, page: int, day: str) -> tuple[list[ApeEntry], int]:
+def fetch_page(flt: str, page: int, day: str) -> tuple[list[ApeEntry], int]:
+    """One ranking page as ``(entries, total_pages)``; cached per ``(filter, page, day)``.
+
+    Raises ``ApeFailure`` with a fixed reason category.
+    """
     key = (flt, page, day)
     with _lock:
         if key in _cache:
@@ -113,6 +122,9 @@ def _page(flt: str, page: int, day: str) -> tuple[list[ApeEntry], int]:
     with _lock:
         _cache[key] = result
     return result
+
+
+_page = fetch_page  # old private name
 
 
 def lookup(
@@ -136,7 +148,7 @@ def lookup(
     try:
         page = 1
         while page <= max_pages:
-            entries, pages = _page(flt, page, day)
+            entries, pages = fetch_page(flt, page, day)
             for e in entries:
                 if e.ticker.upper() == ident.upper():
                     return ApeResult(status="ok", entry=e)

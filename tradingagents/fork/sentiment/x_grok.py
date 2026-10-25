@@ -41,6 +41,7 @@ from pathlib import Path
 from tradingagents.dataflows.date_window import is_historical
 from tradingagents.fork.doctor import TESTED_GROK_VERSION
 from tradingagents.fork.errors import ProviderError
+from tradingagents.fork.paths import fork_home  # also re-exported: x_grok.fork_home
 from tradingagents.fork.providers.grok_build import (
     NO_TOOL_RE,
     USAGE_KEYS,
@@ -146,59 +147,67 @@ def _tool_name(value) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def parse_stream(raw: str) -> StreamResult:
-    """streaming-json lines -> answer text, completed X tools, completed non-X tools, usage.
-
-    Only a completed ``tool_call_update`` counts as a run. The tool name comes from the
-    update's ``rawOutput.name`` or the ``toolName`` of the ``tool_call`` with the same id.
-    Names in the answer text never count.
-    """
-    out = StreamResult()
-    text: list[str] = []
-    started: dict[str, str] = {}
-    x_names: set[str] = set()
-    other: set[str] = set()
+def _events(raw: str):
     for line in raw.splitlines():
         try:
             event = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(event, dict):
-            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def completed_tool_names(raw: str) -> tuple[list[str], list[str]]:
+    """``(X tools, other tools)`` from the completed tool calls of a streaming-json run.
+
+    The one implementation of "which tools ran" (X fetch and scan both use it). Only a
+    completed ``tool_call_update`` counts. The executed tool is ``rawOutput.name``; the
+    ``toolName`` of the ``tool_call`` with the same id is only a fallback, because live grok
+    1.0.70 sends the display label "X search:" there (T2.7), which is not an ``x_*`` name and so
+    counts as other. A completed call with no name at all counts as ``unknown``. Both fail
+    closed. Names in the answer text never count.
+    """
+    started: dict[str, str] = {}
+    x_names: set[str] = set()
+    other: set[str] = set()
+    for event in _events(raw):
         kind = event.get("type")
-        if kind == "text":
-            chunk = event.get("data", event.get("text", event.get("content", "")))
-            text.append(chunk if isinstance(chunk, str) else "")
-        elif kind == "tool_call":
+        if kind == "tool_call":
             name = _tool_name(event.get("toolName"))
             if name and event.get("toolCallId") is not None:
                 started[str(event["toolCallId"])] = name
         elif kind == "tool_call_update" and event.get("status") == "completed":
             raw_out = event.get("rawOutput")
-            # The executed tool's name is rawOutput.name. tool_call.toolName is only a fallback:
-            # live grok 1.0.70 sends the display label "X search:" there (T2.7).
             name = (_tool_name(raw_out.get("name")) if isinstance(raw_out, dict) else None) or started.get(
                 str(event.get("toolCallId"))
             )
-            if name:
-                (x_names if name.startswith("x_") else other).add(name)
+            if name and name.startswith("x_"):
+                x_names.add(name)
+            else:
+                other.add(name or "unknown")
+    return sorted(x_names), sorted(other)
+
+
+def parse_stream(raw: str) -> StreamResult:
+    """streaming-json lines -> answer text, completed X tools, completed non-X tools, usage."""
+    out = StreamResult()
+    text: list[str] = []
+    for event in _events(raw):
+        kind = event.get("type")
+        if kind == "text":
+            chunk = event.get("data", event.get("text", event.get("content", "")))
+            text.append(chunk if isinstance(chunk, str) else "")
         elif kind == "end":
             usage = event.get("usage") if isinstance(event.get("usage"), dict) else {}
             out.usage = {k: int(usage.get(k) or 0) for k in USAGE_KEYS}
         elif kind == "error":
             out.error_text = str(event.get("message") or "")
     out.text = "".join(text)
-    out.x_tools = sorted(x_names)
-    out.foreign_tools = sorted(other)
+    out.x_tools, out.foreign_tools = completed_tool_names(raw)
     return out
 
 
 # --- cache -------------------------------------------------------------------------------------
-
-def fork_home() -> Path:
-    configured = os.environ.get("TRADINGAGENTS_FORK_HOME", "").strip()
-    return Path(configured).expanduser() if configured else Path.home() / ".tradingagents" / "fork"
-
 
 def cache_dir() -> Path:
     return fork_home() / "x_cache"
@@ -265,10 +274,10 @@ def _as_text(value) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _run_cli(grok_bin: str, prompt: str) -> CliRun:
+def _run_cli(grok_bin: str, prompt: str, *, tag: str = "x") -> CliRun:
     """One headless grok run. Never raises; usage and wall time survive a failed run.
 
-    The error carries a category + return code only (MISTAKES #19).
+    The error carries a category + return code only (MISTAKES #19). ``tag`` names the temp dirs.
     """
     failure: ProviderError | None = None
     done = None
@@ -276,8 +285,8 @@ def _run_cli(grok_bin: str, prompt: str) -> CliRun:
     started = time.monotonic()
     # The cwd stays empty; the prompt file sits in a second throwaway dir, deleted after.
     with (
-        tempfile.TemporaryDirectory(prefix="ta-grok-x-cwd-") as cwd,
-        tempfile.TemporaryDirectory(prefix="ta-grok-x-prompt-") as prompt_dir,
+        tempfile.TemporaryDirectory(prefix=f"ta-grok-{tag}-cwd-") as cwd,
+        tempfile.TemporaryDirectory(prefix=f"ta-grok-{tag}-prompt-") as prompt_dir,
     ):
         prompt_path = os.path.join(prompt_dir, "prompt.txt")
         with open(prompt_path, "w", encoding="utf-8") as fh:
@@ -310,6 +319,9 @@ def _run_cli(grok_bin: str, prompt: str) -> CliRun:
         elif parsed.error_text is not None:
             failure = classify_failure(done.returncode, "", parsed.error_text)
     return CliRun(parsed, failure, wall_ms)
+
+
+run_cli = _run_cli  # public name for the scan (tests patch ``_run_cli`` on the X fetch path)
 
 
 # --- public API --------------------------------------------------------------------------------

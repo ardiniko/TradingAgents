@@ -14,15 +14,11 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
+from tradingagents.fork.paths import fork_home  # noqa: F401 - re-exported (old import path)
+
 
 class AlreadyRunning(RuntimeError):
     """Another tradingagents job holds the run lock."""
-
-
-def fork_home() -> Path:
-    """``TRADINGAGENTS_FORK_HOME`` or ``~/.tradingagents/fork``."""
-    configured = os.environ.get("TRADINGAGENTS_FORK_HOME", "").strip()
-    return Path(configured).expanduser() if configured else Path.home() / ".tradingagents" / "fork"
 
 
 @contextlib.contextmanager
