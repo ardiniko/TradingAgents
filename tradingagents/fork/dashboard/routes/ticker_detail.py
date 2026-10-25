@@ -118,15 +118,9 @@ def _markers(history: list, bars: tuple[dict, ...]) -> list[dict[str, Any]]:
     return out[-MARKER_CAP:]
 
 
-class _NoPrice(dict):
-    """Falsy stand-in for "no bars yet": the template reads ``price.n`` even when ``price`` is falsy."""
-
-    n = 0
-
-
 def _price_summary(result: prices.PriceResult) -> dict[str, Any] | None:
     if not result.bars:
-        return _NoPrice()
+        return None
     last = result.bars[-1]
     prev = result.bars[-2] if len(result.bars) > 1 else None
     change = (last["close"] / prev["close"] - 1) if prev else None

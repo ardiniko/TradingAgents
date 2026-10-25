@@ -180,7 +180,7 @@ def test_price_failure_is_an_error_state_in_the_browser(page: Page, site):
     assert resp.status == 200
     # T4.11: the page renders from cache only, so the failure surfaces when the chart JS asks the JSON endpoint
     expect(page.locator("#td-chart")).to_have_attribute("data-state", "error")
-    expect(page.locator("#td-chart-state")).to_contain_text("No price bars to draw")
+    expect(page.locator("#td-chart-state")).to_have_text("Price source is rate limiting — try again in a minute")
     expect(page.locator("#td-head")).to_contain_text("Sell")              # decision panels still render
     expect(page.locator("#roles")).to_contain_text("Throttled symbol.")
     assert_clean(seen)
