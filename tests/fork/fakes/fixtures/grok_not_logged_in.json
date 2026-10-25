@@ -1,0 +1,1 @@
+{"_fake": {"exit_code": 1, "stdout": false, "stderr": "Error: not logged in. Run `grok login`."}}
