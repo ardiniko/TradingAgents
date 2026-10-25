@@ -146,3 +146,108 @@ def test_fragment_response_never_retriggers(env, monkeypatch):
     cold = client.get("/fragments/home-price/AAPL").text
     for text in (ok, failed, cold):
         assert "hx-trigger" not in text and "hx-get" not in text
+
+
+# --- T4.17: per-symbol backoff after a failed fetch ---------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    from tradingagents.fork.dashboard.routes import home_prices
+    state = {"t": 1000.0}
+    monkeypatch.setattr(home_prices, "_backoff", {})
+    monkeypatch.setattr(home_prices, "_monotonic", lambda: state["t"])
+    return state
+
+
+def _failing(calls):
+    def boom(symbol, *a):
+        calls.append(symbol)
+        raise ConnectionError("down")
+    return boom
+
+
+def test_backoff_second_get_does_not_fetch(env, monkeypatch):
+    client, _ = env
+    calls = []
+    monkeypatch.setattr(prices, "fetch_bars", _failing(calls))
+    assert client.get("/fragments/home-price/AAPL").status_code == 200
+    r = client.get("/fragments/home-price/AAPL")
+    assert calls == ["AAPL"]
+    assert r.status_code == 200 and "no prices" in r.text and "hx-get" not in r.text
+
+
+def test_backoff_serves_stale_values_without_fetch(env, monkeypatch):
+    client, home = env
+    _seed(home, "NVDA", stale=True)
+    calls = []
+    monkeypatch.setattr(prices, "fetch_bars", _failing(calls))
+    client.get("/fragments/home-price/NVDA")
+    r = client.get("/fragments/home-price/NVDA")
+    assert calls == ["NVDA"]
+    assert r.status_code == 200 and "tile-close" in r.text and "no prices" not in r.text
+
+
+def test_backoff_expires_then_fetches_again(env, monkeypatch, clock):
+    from tradingagents.fork.dashboard.routes import home_prices
+    client, _ = env
+    calls = []
+    monkeypatch.setattr(prices, "fetch_bars", _failing(calls))
+    client.get("/fragments/home-price/AAPL")
+    clock["t"] += home_prices.BACKOFF_SECONDS - 1
+    client.get("/fragments/home-price/AAPL")
+    assert len(calls) == 1
+    clock["t"] += 2
+    client.get("/fragments/home-price/AAPL")
+    assert len(calls) == 2
+
+
+def test_success_clears_backoff(env, monkeypatch, clock):
+    from tradingagents.fork.dashboard.routes import home_prices
+    client, _ = env
+    monkeypatch.setattr(prices, "fetch_bars", _failing([]))
+    client.get("/fragments/home-price/AAPL")
+    assert "AAPL" in home_prices._backoff
+    clock["t"] += home_prices.BACKOFF_SECONDS + 1
+    monkeypatch.setattr(prices, "fetch_bars", lambda s, a, b: _bars())
+    assert "<polyline" in client.get("/fragments/home-price/AAPL").text
+    assert "AAPL" not in home_prices._backoff
+
+
+def test_backoff_is_per_symbol(env, monkeypatch):
+    client, _ = env
+    calls = []
+
+    def selective(symbol, a, b):
+        calls.append(symbol)
+        if symbol == "AAPL":
+            raise ConnectionError("down")
+        return _bars()
+
+    monkeypatch.setattr(prices, "fetch_bars", selective)
+    client.get("/fragments/home-price/AAPL")
+    ok = client.get("/fragments/home-price/NVDA")
+    assert "<polyline" in ok.text
+    assert calls == ["AAPL", "NVDA"]
+
+
+def test_unexpected_exception_sets_backoff(env, monkeypatch):
+    from tradingagents.fork.dashboard.routes import home_prices
+    client, _ = env
+    flags = []
+
+    def boom(*a, **k):
+        flags.append(k.get("allow_fetch"))
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(prices, "ohlcv", boom)
+    client.get("/fragments/home-price/AAPL")
+    assert "AAPL" in home_prices._backoff
+    assert client.get("/fragments/home-price/AAPL").status_code == 200
+    assert flags == [True, False]
+
+
+def test_home_note_no_longer_promises_first_chart_view(env):
+    client, _ = env
+    body = client.get("/").text
+    assert 'id="no-price-cache"' in body and "first chart view" not in body
