@@ -146,7 +146,7 @@ def test_stale_snapshot_note(paths, client):
 
 
 def test_unknown_page_is_a_styled_404_with_headers(client):
-    r = client.get("/accuracy")
+    r = client.get("/no-such-page")
     assert r.status_code == 404
     assert "Page not found" in r.text
     assert r.headers["content-security-policy"] == CSP
