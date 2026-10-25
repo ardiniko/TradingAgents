@@ -2,11 +2,11 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 0 (baseline) on `phase/0-baseline` · Next: T0.1, T0.2, T0.3, T0.4 (one parallel wave, disjoint files) · Blockers: none.
-  - The `e2e` check (and so the main Stop gate) is red until T0.2 merges: pytest exits 5 with no e2e tests. Never "fix" that by making zero tests pass.
+- Phase: 0 (baseline) on `phase/0-baseline` · Next: T0.3 (builder running), then the phase gate · Blockers: none.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T0.1 merged: autouse `_cli_sandbox` blocks real claude/grok/codex (RealCLIBlocked), fakes in tests/fork/fakes (FAKE_CLI_SCRIPT, FAKE_CLI_LOG; error fixtures are guessed wording, not measured), full 1379 passed + e2e green → v0.0.3.
 - 2026-10-25 T0.2 merged: offline CLI E2E (3 tests, scripted model + vendor fixtures), full + e2e green → v0.0.2. Stop gate e2e no longer red.
 - 2026-10-25 T0.4 merged (FORK.md), full suite green → v0.0.1. T0.1–T0.3 builders still running.
 - 2026-10-25 Kickoff complete. Docs written. Factory wiring verified (fast checks on .py and non-.py files; full suite green via uv, 1361 passed). Branches main → develop → phase/0-baseline. GitHub Actions disabled on the fork. Remote `upstream` added with `--no-tags`.
