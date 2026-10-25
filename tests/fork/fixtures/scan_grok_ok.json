@@ -1,0 +1,10 @@
+{"_unmeasured": true, "_stream": [
+  {"type": "thought", "data": "Searching X for trending cashtags."},
+  {"type": "tool_call", "toolCallId": "call_1", "title": "X search", "kind": "search", "status": "in_progress", "toolName": "X search:", "rawInput": {"query": "cashtag"}, "content": [], "locations": []},
+  {"type": "tool_call_update", "toolCallId": "call_1", "status": "completed", "content": [], "rawOutput": {"name": "x_keyword_search"}, "locations": []},
+  {"type": "text", "data": "```json\n{\"cashtags\": [{\"cashtag\": \"$PLTR\", \"narrative\": \"Contract win chatter; <script>alert(1)</script> | pipe *bold*\"}, "},
+  {"type": "text", "data": "{\"cashtag\": \"$BTC\", \"narrative\": \"ETF flows\\nnew line and a very long tail that goes on and on and on and on and on and on and on and on and on and on and on and on and on and on\"}, "},
+  {"type": "text", "data": "{\"cashtag\": \"$TSLA\", \"narrative\": \"Robotaxi demo\"}, {\"cashtag\": \"$rm -rf /\", \"narrative\": \"bad tag\"}, {\"cashtag\": \"$BRK.B\"}]}\n```"},
+  {"type": "usage", "messageId": "resp_1", "stopReason": "end_turn", "usage": {"input_tokens": 100, "output_tokens": 50, "cache_read_input_tokens": 10, "cache_creation_input_tokens": 0, "reasoning_tokens": 5}},
+  {"type": "end", "stopReason": "end_turn", "sessionId": "fake-session", "requestId": "fake-request", "num_turns": 2, "usage": {"input_tokens": 100, "output_tokens": 50, "reasoning_tokens": 5, "total_tokens": 165, "cache_read_input_tokens": 10, "cache_creation_input_tokens": 0}, "total_cost_usd": 0.01}
+]}
