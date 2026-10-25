@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 48% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 48% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -43,7 +43,7 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
   - Accept: the grok fake fixtures' `usage` has all 6 measured keys (`input_tokens`, `output_tokens`, `reasoning_tokens`, `total_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`), and the shape test asserts all 6. Grok/codex error fixtures carry `"_unmeasured": true`.
   - Accept: the full suite and e2e stay green.
 
-## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: active
+## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: done
 Milestone: one analysis runs on ChatGPT + Claude + Grok subscriptions with a per-role map, capability checks, fallback and usage accounting.
 Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off (auth-adjacent) → tag v0.2.0
 - [x] T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged · slice A · owns: every file PR #1564 touches (tradingagents/llm_clients/*claude_code*, tradingagents/llm_clients/factory.py, its tests) · deps: T0.1 · ETA 45m · attempts 0
@@ -115,7 +115,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
 - [x] T1.13 Gate fix: live smoke passes for real · slice D · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.10, T1.11, T1.12 · ETA 20m · attempts 0
   - Accept: after T1.10–T1.12 merge, `uv run pytest -m integration tests/integration/test_live_smoke.py -v` passes live once (green, not skipped). The raw pytest summary + fork_usage totals are saved to `docs/probes/2026-10-25-smoke-verified.md`, with no secrets. One live run; at most one rerun for an environment cause, recorded.
 
-## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: todo
+## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: active
 Milestone: the sentiment analyst sees Grok X sentiment plus free retail data, degrades cleanly, respects look-ahead, picks analysts per asset class, and the `scan` command works.
 Gate: full + e2e green · tester runs `scan` + one live analysis and checks the report sections · advisor sign-off → tag v0.3.0
 - [ ] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
@@ -151,6 +151,9 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: with Grok down, a scan is still produced with `degraded: true`.
   - Accept: `--analyze-top K` runs analyses sequentially for the top K symbols not in the watchlist.
   - Accept: the global file lock `<fork home>/run.lock` (fcntl) makes a second holder fail fast with `AlreadyRunning`.
+- [ ] T2.6 Phase 1 should-fixes: doctor grok probes isolated + ChatGPT retries pinned · slice E · owns: tradingagents/fork/doctor.py, tradingagents/fork/providers/registry.py, tests/fork/test_phase1_followups.py · deps: — · ETA 30m · attempts 0
+  - Accept: `doctor.scrubbed_env("grok")` returns `grok_build.isolate_env(environ)`, so the `--version`/`models` probes run with the same isolated env as the app (advisor gate 1 round 2). Test asserts the GROK_* isolation switches are present in the probe env.
+  - Accept: the fork-built ChatGPT client (registry `chatgpt` factory) has its SDK `max_retries` pinned to 0 when the fork is on, so a 429 reaches the fallback chain without SDK backoff delays. Upstream's own retry settings are untouched when the fork is off. Check where upstream passes `max_retries` (TRADINGAGENTS_LLM_MAX_RETRIES) and document it. Test both.
 
 ## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: todo
 Milestone: the weekday timer runs the scan + watchlist, records every decision, and writes a digest. Lean profile measured.

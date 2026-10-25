@@ -2,10 +2,11 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.13 live smoke (verified green), then gate round 2 → v0.2.0 · Blockers: none.
+- Phase: 2 (sentiment) on `phase/2-sentiment` · Next: wave T2.1 + T2.2 + T2.4 + T2.6 (disjoint) · Blockers: none.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 Phase 1 gate PASS (advisor round 2) → v0.2.0 tagged, merged to develop, pushed. Next: Phase 2 on phase/2-sentiment, starting T2.1 (X fetch: allowlist re-probe, version pin), T2.2, T2.4, T2.6.
 - 2026-10-25 T1.13 merged: live smoke green on the first try (1 passed in 323 s; CLI 318 s; 17 calls; chatgpt 15, claude opus 1, grok 1; no fallbacks; doctor ok). Rating Underweight vs Overweight in the T1.7 run: run-to-run model variance on the same inputs, to address in Phase 5 (shadow A/B, consistency). Full 1650 passed + e2e green → v0.1.13.
 - 2026-10-25 T1.11 merged (attempt 2): doctor accepts Claude only with authMethod=claude.ai + apiProvider=firstParty (redacted fixture, else not_subscription); grok live check via registry grok_build; untested_cli_version warning (pins claude 2.1.310, grok 1.0.70); autouse no-real-client guard in doctor tests. The builder claimed the CLI sandbox is opt-in; main verified it IS autouse (which → fakes/bin, real path → RealCLIBlocked), so no real grok call was possible. Full 1630 passed + e2e green → v0.1.12.
 - 2026-10-25 T1.12 merged: claude OSError → only FileNotFoundError is auth, others spawn_failed; max_retries pinned 0; grok scrubs XAI_*; typed errors carry no cause/context. Grok was loading ~/.claude CLAUDE.md, skills, agents and memory in headless mode; now disabled via GROK_* env (DECISIONS #41), with plugins/config.toml as the accepted residual. Full 1620 passed + e2e green → v0.1.11.
