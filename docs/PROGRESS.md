@@ -2,10 +2,14 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 2 gate running in parallel with Phase 3 (stacked on phase/3-daily) · Next: T3.2 + T3.3 (parallel) · Blockers: none. Factory check may falsely skip (MISTAKES #24): verify directly.
-  - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
+- Released: v0.1.0 (P0), v0.2.0 (P1), v0.3.0 (P2), v0.4.0 (P3). Integration line: `phase/5-scoring` (worktree `.claude/worktrees/integ-p5`); docs are edited there.
+- Phase 4 (dashboard): advisor gate running. Phase 5 (scoring): advisor **FAIL** (DECISIONS #52) → T5.6 (honest settlement timing) + T5.7 (accuracy attribution/pairing, shadow isolation, recorder order) running, then a scoped re-gate and real-data evidence (#7).
+- Timer: live on the release clone `~/.tradingagents/release/v0.4.0` (no `settle` code). **Do not roll it forward to any tag containing settle until the Phase 5 re-gate passes.** Next run: Mon 2026-10-26 12:00 GMT.
+- Owner items: decide whether to keep the stray run #2 / decision 11 (a builder's manual live smoke, DECISIONS #51 era); optional `loginctl enable-linger x`; workspace trust for `factory overnight`; `/approve` for main.
+- Factory check may falsely skip (MISTAKES #24): verify directly with uv.
 
 ## Log (latest first)
+- 2026-10-25 Phase 5 gate round 1: advisor FAIL (DECISIONS #52): settlement hindsight via trade_date entry, stale horizon closes, flat Hold band, accuracy attribution/pairing, shadow leaking into main views, recorder order. Real DB has 0 settlements; the timer release v0.4.0 has no settle code. → T5.6 + T5.7 running.
 - 2026-10-25 T4.9 + T5.5 merged on phase/5-scoring (now the single integration line; docs edited here from now on). At 0369a53: full 2513 passed / 1 skipped, e2e 81, ruff clean, tree clean. The report-view CSP violation could not be reproduced (the original HTML is already in a sandboxed iframe); regression tests were added. Phase 4 + Phase 5 advisor gates running → v0.4.1.
 - 2026-10-25 Phase 5 tester 6/6 PASS (on a copy of the owner DB: settle 4 rows, idempotent; accuracy page clean; shadow off by default; sync script dry-run, no push). Finding: a self-benchmark (BTC-USD vs BTC-USD) makes excess always 0 → T5.5 (score vs CASH). T4.9 + T5.5 running on phase/5; then the Phase 4+5 advisor gates.
 - 2026-10-25 T3.10 done: timer reinstalled from the standalone release clone ~/.tradingagents/release/v0.4.0 (uv run --no-sync); systemd-run dry-run proof exit 0; RUNBOOK has roll-forward/rollback. Next: roll forward to the final tag at the end of the session.
