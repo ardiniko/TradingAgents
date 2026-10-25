@@ -12,3 +12,4 @@ Checks and app commands: `.claude/factory.json`. Run skill: `.claude/skills/run-
   - Live-only data must respect `dataflows/date_window.is_historical()`.
   - The repo is public: user data stays in `~/.tradingagents/` and is never committed.
   - The fork version is `FORK_VERSION`. Upstream's `tradingagents.__version__` is left alone.
+  - Commits and PRs carry **no** attribution trailers or footers: no `Co-Authored-By`, `Claude-Session` or "Generated with Claude Code" lines (owner rule: "no noise").
