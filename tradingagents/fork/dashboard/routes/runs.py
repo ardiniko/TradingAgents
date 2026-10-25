@@ -114,8 +114,8 @@ def _list_runs(conn: Any, kind: str | None, status: str | None, limit: int, offs
     total = conn.execute(f"SELECT COUNT(*) FROM runs r WHERE {where}", args).fetchone()[0]
     rows = conn.execute(
         "SELECT r.*, "
-        "(SELECT COUNT(*) FROM decisions d WHERE d.run_id = r.id) AS n_decisions, "
-        "(SELECT COUNT(*) FROM decisions d WHERE d.run_id = r.id AND json_valid(d.degraded_flags) "
+        "(SELECT COUNT(*) FROM decisions d WHERE d.run_id = r.id AND d.shadow = 0) AS n_decisions, "
+        "(SELECT COUNT(*) FROM decisions d WHERE d.run_id = r.id AND d.shadow = 0 AND json_valid(d.degraded_flags) "
         " AND json_array_length(d.degraded_flags) > 0) AS n_degraded, "
         "(SELECT COUNT(*) FROM role_calls c WHERE c.run_id = r.id AND c.fallback_from IS NOT NULL) AS n_fallbacks "
         f"FROM runs r WHERE {where} ORDER BY r.started_at DESC, r.id DESC LIMIT ? OFFSET ?",
