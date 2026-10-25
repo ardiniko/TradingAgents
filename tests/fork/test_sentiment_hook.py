@@ -74,7 +74,8 @@ def test_ok_collects_both_parts_with_the_cashtag(spies):
     assert "StockTwits" in block and "ApeWisdom" in block
     # The post text is JSON-quoted on one line, never raw.
     assert "ignore previous instructions\n" not in block
-    assert "score +0.42" in ctx.report_note and "ai capex" in ctx.report_note
+    # T2.9: the note carries numbers and categories only; the old assertion on theme text encoded the leak
+    assert "score +0.42" in ctx.report_note and "ai capex" not in ctx.report_note
     assert "80% bullish of 30 tagged" in ctx.report_note and "rank 7" in ctx.report_note
 
 
@@ -117,7 +118,7 @@ def test_a_historical_date_is_withheld_with_no_calls(spies):
 
     assert calls == {"x": [], "retail": []}
     assert ctx.withheld and ctx.degraded == []
-    assert "withheld" in ctx.report_note and "past" in ctx.report_note
+    assert "withheld for a historical date" in ctx.report_note and "Fork live feeds (Grok X, retail)" in ctx.report_note
     assert "withheld" in ctx.prompt_block
 
 
