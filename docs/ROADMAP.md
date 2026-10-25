@@ -180,7 +180,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
   - Accept: the timer has `OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York` and `Persistent=true`. The service runs `uv run --project <repo> tradingagents daily` with `TRADINGAGENTS_NO_UPDATE_CHECK=1`.
   - Accept: `systemd-analyze calendar` validates the schedule (the test skips if it is unavailable).
   - Accept: the installer is idempotent, supports `--uninstall` and prints the next trigger. Tests never enable the units.
-- [ ] T3.5 Watchlist + `tradingagents daily` + digest · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/cli.py, examples/watchlist.example.toml, pyproject.toml, uv.lock, tests/fork/test_daily.py, tests/fork/test_digest.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0
+- [ ] T3.5 Watchlist + `tradingagents daily` + digest · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/cli.py, examples/watchlist.example.toml, tests/fork/test_daily.py, tests/fork/test_digest.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0 · (deps already added to pyproject by main: exchange-calendars)
   - Accept: reads `<fork home>/watchlist.toml` (warns above 10 symbols). Weekends and NYSE holidays → "market closed", exit 0 (`exchange_calendars`; test 2026-11-26).
   - Accept: every analysis that `daily`, `scan --analyze-top` or a dashboard job starts passes `--analysts` explicitly, along with every other value the CLI would otherwise prompt for. A test runs with stdin closed and asserts no prompt or hang (DECISIONS #33).
   - Accept: order of work: health snapshot → scan → tickers in sequence, under the run lock. A second instance exits 3 with "already running".
@@ -192,7 +192,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
 - [ ] T3.7 Enable the daily timer after a green manual daily run (owner authorised 2026-10-25, DECISIONS #45) · slice — · owns: — · deps: T3.4, T3.5 · ETA 15m · attempts 0
   - Accept: one manual `tradingagents daily` run on the owner's starter watchlist (`~/.tradingagents/fork/watchlist.toml`: SPY, QQQ, NVDA, AAPL, MSFT, TSLA, AMZN, BTC-USD, ETH-USD) completes with a digest. Main then runs `scripts/install-timer.sh`, and `systemctl --user list-timers` shows the next run (Mon 08:00 America/New_York). Evidence goes to docs/probes/.
 
-## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: todo
+## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: active (stacked on phase/3-daily)
 Milestone: a localhost **dark trading-terminal** dashboard (owner choice, DECISIONS #45) showing every piece of data the fork collects: runs, decisions, reports, scans, X/retail sentiment, price charts with decision markers, per-provider usage and quota, health. It triggers jobs through a single-worker queue.
 Gate: full + e2e (CLI + web) green · tester click-through with screenshots in docs/screenshots/phase-4/ · advisor sign-off (security) → tag v0.5.0
 Design rules for every T4.x: a dense dark terminal look, using the builder's frontend-design skill:
@@ -201,7 +201,7 @@ Design rules for every T4.x: a dense dark terminal look, using the builder's fro
 - **Responsiveness:** responsive down to 1280px and readable at 1920px.
 - **Page states:** every page has empty, loading and error states.
 - **Components:** shared components (cards, badges, tables, sparklines) live in `templates/_components.html` and `static/app.css`.
-- [ ] T4.1 Dashboard skeleton + design system + pytest-playwright wiring · slice A · owns: tradingagents/fork/dashboard/__init__.py, tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/base.html, tradingagents/fork/dashboard/templates/_components.html, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/**, tradingagents/fork/cli.py, pyproject.toml, uv.lock, tests/e2e/web/conftest.py, tests/e2e/web/test_home.py, .claude/factory.json · deps: T3.1, T3.3 · ETA 1h30 · attempts 0
+- [~] T4.1 Dashboard skeleton + design system + pytest-playwright wiring · slice A · owns: tradingagents/fork/dashboard/__init__.py, tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/base.html, tradingagents/fork/dashboard/templates/_components.html, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/**, tradingagents/fork/dashboard/cli.py, tradingagents/fork/dashboard/__main__.py, tests/e2e/web/conftest.py, tests/e2e/web/test_home.py, .claude/factory.json · deps: T3.1, T3.3 · ETA 1h30 · attempts 0 · (stacked on phase/3-daily; deps fastapi/jinja2/uvicorn/python-multipart/pytest-playwright already in pyproject; main wires `dashboard.cli.register(app)` into fork/cli.py after T3.5 merges)
   - Accept: the home page is a terminal-style overview:
     - a health strip: 3 subscriptions, Grok expiry, last daily run, run lock state;
     - today's watchlist cards: symbol, latest rating badge, 1-line thesis, sparkline, degraded flag;
