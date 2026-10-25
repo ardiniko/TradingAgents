@@ -185,7 +185,7 @@ def record_analysis(config: Mapping, ticker: str, trade_date: Any, final_state: 
     try:
         from tradingagents.agents.rating import run_rating
 
-        from . import store
+        from . import shadow, store
 
         ticker, trade_date = str(ticker), str(trade_date)
         decision = str(final_state["final_trade_decision"])
@@ -206,8 +206,14 @@ def record_analysis(config: Mapping, ticker: str, trade_date: Any, final_state: 
             degraded_flags=flags, role_map=role_map or None)
         if usage:
             store.add_role_calls(conn, run_id, usage, decision_id=decision_id, ticker=ticker, efforts=efforts)
+        shadow.record_shadow(   # T5.3: optional shadow PM on an alternate provider; never raises
+conn, store, config=config, environ=environ, run_id=run_id, ticker=ticker,
+                             trade_date=trade_date, final_state=final_state, inputs_hash=inputs_hash(
+                                 ticker, trade_date, final_state, x_payload, retail_payload),
+                             asset_class=_asset_class(ticker), report_path=_report_dir(config, ticker, trade_date),
+                             degraded_flags=flags)
         if context is not None:
-            reason = getattr(context.x, "reason", None)
+            reason =getattr(context.x, "reason", None)
             store.add_x_payload(
                 conn, run_id=run_id, ticker=ticker, trade_date=trade_date, status=context.x_status,
                 reason=reason if isinstance(reason, str) and _REASON_RE.match(reason) else None,
