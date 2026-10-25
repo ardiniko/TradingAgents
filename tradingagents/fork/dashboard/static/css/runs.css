@@ -1,0 +1,116 @@
+/* T4.2: runs list, run detail and ticker history. Extends the night-desk tokens in ../app.css. */
+
+/* ---- filter bar ---------------------------------------------------------------------------- */
+.rn-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 10px 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.rn-field { display: flex; flex-direction: column; gap: 3px; color: var(--text-faint); font-size: 12px; }
+.rn-field select { min-width: 128px; padding: 5px 8px; font: inherit; color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--line-strong); border-radius: var(--r); }
+.rn-field select:hover { border-color: var(--ice); }
+.rn-filters .btn { cursor: pointer; font: inherit; }
+.rn-clear { align-self: center; font-size: 13px; }
+.rn-count { margin-left: auto; align-self: center; color: var(--text-dim); font-size: 12px; }
+
+.rn-signals { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 36px; }
+.rn-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
+  border-top: 1px solid var(--line); }
+.rn-pager .btn { padding: 4px 12px; }
+.rn-off { opacity: .35; cursor: default; }
+.rn-back { margin: -6px 0 0; font-size: 13px; }
+
+/* ---- header strip (run and ticker) ----------------------------------------------------------- */
+.rn-head { border-left-color: var(--tone, var(--ice)); }
+.rn-head-id { display: flex; align-items: center; gap: 12px; }
+.rn-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.rn-head .btn { margin-left: auto; }
+.rn-notes { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--text-dim); }
+.rn-note { font-size: 12px; }
+
+/* ---- decisions ---------------------------------------------------------------------------- */
+.rn-decisions { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
+.rn-decision { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--panel-2);
+  border: 1px solid var(--line); border-left: 3px solid var(--tone); border-radius: var(--r); min-width: 0; }
+.rn-decision-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rn-symbol { font-size: 18px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+a.rn-symbol { color: var(--text); }
+a.rn-symbol:hover { color: var(--ice); text-decoration: none; }
+.rn-decision-meta { margin-left: auto; font-size: 12px; }
+.rn-thesis { margin: 0; color: var(--text); max-width: 78ch; overflow-wrap: anywhere; }
+.rn-no-roles { margin: 0; font-size: 12px; }
+.rn-roles { margin: 0; display: grid; gap: 2px 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  padding-top: 8px; border-top: 1px dashed var(--line); }
+.rn-role { display: flex; flex-direction: column; min-width: 0; }
+.rn-role dt { color: var(--text-faint); font-size: 12px; }
+.rn-role dd { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.rn-fb { color: var(--info); }
+
+/* ---- role calls ----------------------------------------------------------------------------- */
+.rn-providers { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); border-bottom: 1px solid var(--line); }
+.rn-provider { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; border-right: 1px solid var(--line); }
+.rn-provider-name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.rn-provider-stats { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--text-dim); }
+.rn-bad { color: var(--neg); font-weight: 700; }
+.rn-row-fb td { background: color-mix(in srgb, var(--info) 6%, transparent); }
+.rn-share { width: 100%; height: 6px; display: block; }
+.rn-share-track { fill: var(--line-strong); }
+.rn-share-fill { fill: var(--ice); }
+
+/* ---- X and retail panels --------------------------------------------------------------------- */
+.rn-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
+.rn-sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.rn-source { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px dashed var(--line); }
+.rn-source:last-child { border-bottom: 0; padding-bottom: 0; }
+.rn-source-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rn-source-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 16px; font-size: 13px; }
+.rn-source-grid .dim { display: block; font-size: 12px; color: var(--text-faint); }
+.rn-themes { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.rn-theme { padding: 1px 8px; font-size: 12px; color: var(--text-dim); border: 1px solid var(--line-strong); border-radius: 999px; }
+.rn-posts { font-size: 13px; }
+.rn-posts summary { cursor: pointer; color: var(--ice); }
+.rn-posts ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.rn-posts li { color: var(--text-dim); overflow-wrap: anywhere; padding-left: 10px; border-left: 2px solid var(--line-strong); }
+.rn-retail { margin: 0; display: grid; gap: 10px; }
+.rn-retail dt { color: var(--text-dim); font-size: 12px; display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.rn-retail dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.rn-retail .rn-title-line { color: var(--text-dim); font-size: 12px; padding-left: 10px; border-left: 2px solid var(--line-strong); margin-top: 3px; }
+
+.rn-meter { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
+.rn-meter svg { width: 96px; height: 12px; overflow: visible; }
+.rn-meter-track { fill: var(--line-strong); }
+.rn-meter-fill { fill: var(--tone); opacity: .85; }
+.rn-meter-mid { stroke: var(--text-faint); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rn-meter-dot { fill: var(--tone); stroke: var(--panel); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.rn-meter .num { color: var(--tone); font-weight: 700; }
+
+/* ---- linked records -------------------------------------------------------------------------- */
+.rn-linked { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; }
+.rn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.rn-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.rn-params { font-size: 12px; overflow-wrap: anywhere; }
+
+/* ---- ticker: timeline, history, settlement chips ----------------------------------------------- */
+.rn-timeline { width: 100%; height: auto; max-height: 240px; display: block; }
+.rn-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 5; }
+.rn-axis { fill: var(--text-faint); font: 400 11px var(--font-num); }
+.rn-line { stroke: var(--line-strong); stroke-width: 1.5; stroke-linejoin: round; }
+.rn-marker { fill: var(--tone); stroke: var(--panel); stroke-width: 2; cursor: pointer; }
+.rn-marker:hover { stroke: var(--text); }
+.rn-marker.rn-shadow { fill: var(--panel); stroke: var(--tone); }
+.rn-marker.rn-latest { stroke: var(--text); stroke-width: 2; }
+a:focus-visible .rn-marker { stroke: var(--ice); stroke-width: 3; }
+.rn-foot { margin: 6px 0 0; font-size: 12px; }
+.rn-thesis-cell { max-width: 62ch; color: var(--text-dim); overflow-wrap: anywhere; }
+.rn-chips { white-space: nowrap; }
+.rn-chip { display: inline-flex; align-items: stretch; font-size: 12px; border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
+  border-radius: var(--r); overflow: hidden; color: var(--tone); background: var(--tone-bg); }
+.rn-chip > span { padding: 1px 6px; }
+.rn-chip-h { background: color-mix(in srgb, var(--tone) 18%, transparent); font-weight: 700; }
+
+@media (max-width: 1280px) {
+  .rn-pair { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .rn-decision-meta { margin-left: 0; }
+  .rn-head .btn { margin-left: 0; }
+}
