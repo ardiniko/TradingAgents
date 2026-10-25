@@ -257,7 +257,9 @@ def test_roles_with_the_same_spec_share_one_llm(fake_provider):
     cache = {}
     a = llm_for("bull_researcher", default_llm=None, config=config, cache=cache)
     b = llm_for("bear_researcher", default_llm=None, config=config, cache=cache)
-    assert a is b
+    # T1.6: each role has its own facade (per-role usage); the chat model behind is shared.
+    assert a is not b and a.slots[0].get() is b.slots[0].get()
+    assert len(fake_provider) == 1
 
 
 # --- registry ------------------------------------------------------------------------
@@ -302,16 +304,11 @@ def test_chatgpt_builtin_delegates_to_upstream_create_llm_client(monkeypatch):
 
 
 @pytest.mark.unit
-def test_claude_code_builtin_delegates_with_effort(monkeypatch):
-    seen = {}
-
-    def fake_create(provider, model, base_url=None, **kw):
-        seen.update(provider=provider, model=model, kw=kw)
-        return "client"
-
-    monkeypatch.setattr("tradingagents.llm_clients.factory.create_llm_client", fake_create)
-    registry.get("claude_code")("opus", effort="high")
-    assert seen == {"provider": "claude_code", "model": "opus", "kw": {"effort": "high"}}
+def test_claude_code_builtin_builds_the_fork_client_with_effort():
+    # T1.6: the registry entry is claude_args.create_client, not the plain PR client.
+    client = registry.get("claude_code")("opus", effort="high")
+    assert type(client).__name__ == "ForkClaudeCodeClient"
+    assert client.kwargs["effort"] == "high"
 
 
 # --- errors --------------------------------------------------------------------------

@@ -5,6 +5,8 @@ memory reflector in ``graph/trading_graph.py``). With the fork off, ``llm_for``
 hands back the tier LLM upstream passes today, unchanged.
 """
 
+import hashlib
+import json
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -92,7 +94,32 @@ def validate_roles(role_map: Mapping[str, RoleSpec], only: Any = None) -> None:
 
 def _build(spec: RoleSpec, extra: Mapping[str, Any]):
     client = registry.get(spec.provider)(spec.model, effort=spec.effort, **extra)
-    return client.get_llm()
+    # grok_build's factory returns the chat model itself rather than a client with get_llm().
+    get_llm = getattr(client, "get_llm", None)
+    return get_llm() if callable(get_llm) else client
+
+
+def _spec_key(spec: RoleSpec, extra: Mapping[str, Any]) -> tuple:
+    return (spec.provider, spec.model, spec.effort, tuple(sorted((k, id(v)) for k, v in extra.items())))
+
+
+def role_map_signature(config: Mapping[str, Any], environ: Mapping[str, str] | None = None) -> str | None:
+    """A short digest of the resolved role map (provider/model/effort/fallbacks per role).
+
+    None when the fork is off, so the checkpoint signature is then unchanged. Env-only
+    activation (``TRADINGAGENTS_FORK=1``) and ``TRADINGAGENTS_ROLE_*`` overrides count.
+    """
+    from .config import load_fork_config
+
+    loaded = load_fork_config(config, os.environ if environ is None else environ)
+    if loaded is None:
+        return None
+
+    def describe(spec: RoleSpec) -> list:
+        return [spec.provider, spec.model, spec.effort, [describe(f) for f in spec.fallback]]
+
+    text = json.dumps({r: describe(s) for r, s in sorted(loaded.roles.items())}, sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 def llm_for(role: str, *, default_llm: Any, config: Mapping[str, Any], cache: dict | None = None,
@@ -100,11 +127,15 @@ def llm_for(role: str, *, default_llm: Any, config: Mapping[str, Any], cache: di
     """The LLM for ``role``.
 
     Fork off (no ``config["fork"]``, no ``TRADINGAGENTS_FORK=1``): ``default_llm``,
-    the very same object. Fork on: the role's primary provider/model from the role
-    map, built through the registry and shared via ``cache`` between roles with the
-    same spec. The role's capabilities are validated first.
+    the very same object. Fork on: a ``RoleLLM`` facade over the role's primary
+    provider/model and its fallbacks from the role map (``fallback.py``), recording
+    per-role usage (``usage.py``). The chat models are built lazily through the
+    registry and shared via ``cache`` between roles with the same spec. The role's
+    capabilities are validated first.
     """
     from .config import load_fork_config
+    from .fallback import RoleLLM, Slot
+    from .usage import recorder_for
 
     if role not in ROLES:
         raise ValueError(f"unknown role '{role}'")
@@ -114,9 +145,28 @@ def llm_for(role: str, *, default_llm: Any, config: Mapping[str, Any], cache: di
     validate_roles(loaded.roles, only=[role])
     spec = loaded.roles[role]
     extra = dict(extra or {})
-    key = (spec.provider, spec.model, spec.effort, tuple(sorted((k, id(v)) for k, v in extra.items())))
-    if cache is None:
-        return _build(spec, extra)
-    if key not in cache:
-        cache[key] = _build(spec, extra)
-    return cache[key]
+    cache = {} if cache is None else cache
+    facade_key = ("role", role, spec, tuple(sorted((k, id(v)) for k, v in extra.items())))
+    if facade_key in cache:
+        return cache[facade_key]
+
+    def shared(candidate: RoleSpec):
+        def build():
+            key = _spec_key(candidate, extra)
+            if key not in cache:
+                cache[key] = _build(candidate, extra)
+            return cache[key]
+        return build
+
+    slots, seen = [], set()
+    for candidate in (spec, *spec.fallback):
+        ident = (candidate.provider, candidate.model, candidate.effort)
+        if ident in seen:
+            continue
+        seen.add(ident)
+        tools_ok = registry.capabilities(candidate.provider).supports_tools
+        if role in TOOL_ROLES and not tools_ok:
+            continue   # never fall back to a provider that cannot do tools (also rejected by validate_roles)
+        slots.append(Slot(candidate.provider, candidate.model, tools_ok, shared(candidate)))
+    cache[facade_key] = RoleLLM(role, slots, recorder_for(cache))
+    return cache[facade_key]

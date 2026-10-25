@@ -14,7 +14,8 @@ from tradingagents.dataflows.config import run_config, run_config_context, set_c
 from tradingagents.dataflows.date_window import get_current_date, is_historical
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.default_config import DEFAULT_CONFIG
-from tradingagents.fork.roles import llm_for
+from tradingagents.fork import usage as fork_usage
+from tradingagents.fork.roles import llm_for, role_map_signature
 from tradingagents.llm_clients import create_tier_client, tier_provider
 from tradingagents.memory import TradingMemoryLog, settlement
 from tradingagents.memory.reflection import Reflector
@@ -166,6 +167,7 @@ class TradingAgentsGraph:
             "analysts=parallel",
             "memory=parallel",
             f"settings={digest}",
+            *([f"fork={fork_sig}"] if (fork_sig := role_map_signature(self.config)) else []),
         ])
 
     def propagate(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
@@ -376,6 +378,8 @@ class TradingAgentsGraph:
     def _run_graph(self, company_name, trade_date, asset_type: str = "stock",
                    checkpoint_thread_id: str | None = None, portfolio=None):
         """Execute the graph and write the resulting state to disk and memory log."""
+        role_cache = getattr(getattr(self, "graph_setup", None), "role_llm_cache", None)
+        fork_usage.reset_run_usage(role_cache)
         init_agent_state = self.create_run_state(company_name, trade_date, asset_type, portfolio)
         args = self.propagator.get_graph_args()
 
@@ -401,6 +405,7 @@ class TradingAgentsGraph:
             final_state = self.graph.invoke(graph_input, **args)
 
         self.record_decision(company_name, trade_date, final_state)
+        fork_usage.write_run_usage(role_cache, self.config["results_dir"], company_name, trade_date)
 
         # Clear checkpoint on successful completion to avoid stale state.
         self.clear_checkpoint_on_success(company_name, trade_date, asset_type, portfolio)
