@@ -47,7 +47,9 @@ from tradingagents.fork.store.models import Job
 KINDS = ("analysis", "scan", "daily")
 KIND_LABELS = {"analysis": "Analysis", "scan": "Trend scan", "daily": "Daily run"}
 RUN_KIND = {"analysis": "analysis", "scan": "scan", "daily": "daily"}
-TICKER_RE = re.compile(r"^[A-Z0-9.^=-]{1,15}$")
+TICKER_RE = re.compile(r"^[A-Z0-9^][A-Z0-9.^=-]{0,14}$")   # never a leading "-" (option injection)
+ENABLE_ENV = "TRADINGAGENTS_DASHBOARD_JOBS"
+POST_RUN_COOLDOWN: float | None = None   # None: daily.LOCK_POLL + 2 (tests and E2E set 0)
 _DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 NY = ZoneInfo("America/New_York")
 
@@ -71,6 +73,11 @@ class JobError(ValueError):
         super().__init__(message)
         self.field = field
         self.status = status
+
+
+def jobs_enabled() -> bool:
+    """Running jobs from the dashboard is opt-in: only ``TRADINGAGENTS_DASHBOARD_JOBS=1`` enables it."""
+    return os.environ.get(ENABLE_ENV) == "1"
 
 
 # --- validation ------------------------------------------------------------------------------
@@ -215,13 +222,47 @@ def pid_alive(pid: int | None) -> bool:
     return True
 
 
-def recover_orphans(conn: Any) -> list[int]:
-    """Mark ``running`` jobs whose process is gone as failed/orphaned (a crashed dashboard)."""
+def _is_zombie(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
+    except (OSError, IndexError):
+        return False
+
+
+def _is_our_group_leader(pid: int) -> bool:
+    """A live process that looks like a job child of ours: its own session leader running cli.main."""
+    try:
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+        return ("cli.main" in cmdline or "tradingagents" in cmdline) and os.getpgid(pid) == pid
+    except (OSError, ProcessLookupError):
+        return False
+
+
+def _kill_orphan_group(pid: int, grace: float) -> None:
+    """TERM the group, wait up to ``grace`` for the leader, then KILL the group (not our child: no wait)."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pid, signal.SIGTERM)
+    end = time.monotonic() + grace
+    while time.monotonic() < end and pid_alive(pid) and not _is_zombie(pid):
+        time.sleep(0.05)
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pid, signal.SIGKILL)
+
+
+def recover_orphans(conn: Any, grace: float = scan.KILL_GRACE) -> list[int]:
+    """Fail every ``running`` job left by a previous dashboard (failed/orphaned).
+
+    A child of that dashboard may still be running (it has its own session, so it survives): when the
+    pid is alive and verifiably ours (cmdline mentions cli.main/tradingagents, and it leads its own
+    group) its group is stopped first (TERM, grace, KILL). Any other live pid is left alone.
+    """
     fixed = []
     for job in store.list_jobs(conn, status="running", limit=1000):
-        if job.pid == os.getpid() or not pid_alive(job.pid):
-            store.update_job(conn, job.id, status="failed", error_category="orphaned")
-            fixed.append(job.id)
+        pid = job.pid
+        if pid and pid != os.getpid() and pid_alive(pid) and _is_our_group_leader(pid):
+            _kill_orphan_group(pid, grace * 3 if job.kind in ("scan", "daily") else grace)
+        store.update_job(conn, job.id, status="failed", error_category="orphaned", pid=None)
+        fixed.append(job.id)
     return fixed
 
 
@@ -246,14 +287,22 @@ class Worker:
     """Runs queued jobs one at a time. ``tick`` is synchronous (tests); ``start`` loops it in a thread."""
 
     def __init__(self, db_path: str | os.PathLike | None, home: str | os.PathLike, *,
-                 lock_retry: float = LOCK_RETRY, grace: float = scan.KILL_GRACE, poll: float = POLL,
+                 lock_retry: float = LOCK_RETRY, grace: float | None = None, poll: float = POLL,
                  timeouts: dict[str, float] | None = None,
-                 monotonic: Callable[[], float] = time.monotonic) -> None:
+                 monotonic: Callable[[], float] = time.monotonic,
+                 post_run_cooldown: float | None = None) -> None:
+        from tradingagents.fork import daily
+
         self.db_path = db_path
         self.home = Path(home)
         self.lock_retry = lock_retry
-        self.grace = grace
+        self.grace = scan.KILL_GRACE if grace is None else grace
         self.poll = poll
+        # After a job, stay off the run lock long enough for a timer run polling it to win (T4.10).
+        if post_run_cooldown is None:
+            post_run_cooldown = POST_RUN_COOLDOWN if POST_RUN_COOLDOWN is not None else daily.LOCK_POLL + 2
+        self.post_run_cooldown = post_run_cooldown
+        self._cooldown_until = 0.0
         self.timeouts = {**TIMEOUTS, **(timeouts or {})}
         self.monotonic = monotonic
         self._next_try = 0.0
@@ -271,7 +320,7 @@ class Worker:
         self._stop.clear()
         conn = store.connect(self.db_path)
         try:
-            recover_orphans(conn)
+            recover_orphans(conn, grace=self.grace)
         finally:
             conn.close()
         self._thread = threading.Thread(target=self._loop, name="job-worker", daemon=True)
@@ -282,6 +331,11 @@ class Worker:
         self._wake.set()
         if self._thread is not None:
             self._thread.join(timeout)
+
+    def grace_for(self, kind: str) -> float:
+        """SIGTERM-to-SIGKILL grace. scan and daily children run their own ``run_group`` cleanup of
+        grandchildren (``scan.KILL_GRACE`` each), so they get three times as long."""
+        return self.grace * 3 if kind in ("scan", "daily") else self.grace
 
     @property
     def alive(self) -> bool:
@@ -332,7 +386,8 @@ class Worker:
                 conn.close()
 
     def _tick(self, conn: Any) -> str:
-        if self.monotonic() < self._next_try:
+        now = self.monotonic()
+        if now < self._next_try or now < self._cooldown_until:
             return "waiting"
         head = conn.execute("SELECT id FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
         if head is None:
@@ -348,7 +403,11 @@ class Worker:
                 return "idle"
             if job.kind != "analysis":
                 stack.close()   # scan and daily take the lock themselves
-            self._run(conn, job)
+            try:
+                self._run(conn, job)
+            finally:
+                # wake() cannot clear this: the timer's lock poll must get a window between jobs
+                self._cooldown_until = self.monotonic() + self.post_run_cooldown
         return "ran"
 
     def _finish(self, conn: Any, job: Job, status: str, category: str | None = None) -> None:
@@ -401,13 +460,13 @@ class Worker:
             with self._state:
                 cancelled = job.id in self._cancel
             if cancelled:
-                scan.kill_group(proc, self.grace)
+                scan.kill_group(proc, self.grace_for(job.kind))
                 return "cancelled", None
             if self._stop.is_set():
-                scan.kill_group(proc, self.grace)
+                scan.kill_group(proc, self.grace_for(job.kind))
                 return "failed", "shutdown"
             if self.monotonic() > deadline:
-                scan.kill_group(proc, self.grace)
+                scan.kill_group(proc, self.grace_for(job.kind))
                 return "failed", "timeout"
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(proc.pid, signal.SIGKILL)   # stragglers the finished leader left behind

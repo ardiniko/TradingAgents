@@ -20,7 +20,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from tradingagents.fork import jobs as jobs_mod, store
+from tradingagents.fork import jobs as jobs_mod, scan, store
 from tradingagents.fork.dashboard.app import NAV, Conn, clip, render
 from tradingagents.fork.dashboard.routes.health import origin_allowed
 
@@ -36,7 +36,7 @@ CATEGORY_TEXT = {"orphaned": "dashboard stopped mid-run", "timeout": "timed out"
 
 def ensure_worker(request: Request) -> None:
     app = request.app
-    if not AUTOSTART or getattr(app.state, "job_worker", None) is not None:
+    if not AUTOSTART or not jobs_mod.jobs_enabled() or getattr(app.state, "job_worker", None) is not None:
         return
     with _start_lock:
         if getattr(app.state, "job_worker", None) is None:
@@ -63,7 +63,8 @@ def job_view(job: Any) -> dict[str, Any]:
         "status": job.status, "tone": TONES.get(job.status, "mute"), "params": _params_text(job),
         "created": job.created_at, "started": job.started_at, "finished": job.finished_at,
         "run_id": job.run_id, "error": CATEGORY_TEXT.get(job.error_category or "", (job.error_category or "").replace("_", " ")) or None,
-        "active": job.status in ("queued", "running"), "cancellable": job.status in ("queued", "running"),
+        "active": job.status in ("queued", "running"),
+        "cancellable": jobs_mod.jobs_enabled() and job.status in ("queued", "running"),
     }
 
 
@@ -101,6 +102,8 @@ def page(request: Request, conn: Conn, *, status_code: int = 200, notice: tuple[
     return render(request, "jobs.html", status_code=status_code, active="jobs", page_title="Jobs",
                   j=panel_context(request, conn), form=form_defaults(request, values), notice=notice,
                   error_field=field, today=jobs_mod.today_ny(now).isoformat(), kinds=jobs_mod.KINDS,
+                  jobs_enabled=jobs_mod.jobs_enabled(), repo_path=str(scan.REPO_ROOT),
+                  enable_env=jobs_mod.ENABLE_ENV,
                   kind_labels=jobs_mod.KIND_LABELS, ticker_pattern=jobs_mod.TICKER_RE.pattern)
 
 
@@ -120,21 +123,25 @@ def _job_id(raw: str) -> int | None:
     return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 18 and int(raw) <= _SQLITE_MAX_ID else None
 
 
-def write_allowed(request: Request) -> bool:
-    """The /health/refresh rule, plus plain form posts.
-
-    The dashboard sends ``Referrer-Policy: no-referrer``, so Chrome labels a same-origin *form* POST
-    ``Origin: null``. That is accepted only when the browser also says ``Sec-Fetch-Site: same-origin``
-    (a header a web page cannot forge); a bare ``Origin: null`` stays refused.
-    """
-    if (request.headers.get("origin") == "null"
-            and request.headers.get("sec-fetch-site") == "same-origin"):
-        return True
-    return origin_allowed(request)
-
-
 def _refused() -> Response:
     return Response("Cross-origin request refused.", status_code=403, media_type="text/plain")
+
+
+def _disabled(request: Request) -> HTMLResponse:
+    return _error(request, 503, "Jobs are disabled",
+                  f"Jobs are disabled; set {jobs_mod.ENABLE_ENV}=1 (runs from {scan.REPO_ROOT}; "
+                  "use the release clone for production).")
+
+
+def _guard(request: Request) -> Response | None:
+    """The /health/refresh origin rule (the dashboard sends ``Referrer-Policy: same-origin``, so a
+    same-origin form post carries a real Origin and ``Origin: null`` is simply refused), then the
+    env switch."""
+    if not origin_allowed(request):
+        return _refused()
+    if not jobs_mod.jobs_enabled():
+        return _disabled(request)
+    return None
 
 
 # --- pages ----------------------------------------------------------------------------------------
@@ -187,8 +194,8 @@ def _flash(request: Request) -> tuple[str, str] | None:
 @router.post("/jobs", response_class=HTMLResponse)
 def enqueue(request: Request, conn: Conn, kind: Annotated[str, Form()] = "",
             ticker: Annotated[str, Form()] = "", date: Annotated[str, Form()] = "") -> Response:
-    if not write_allowed(request):
-        return _refused()
+    if (blocked := _guard(request)) is not None:
+        return blocked
     app = request.app
     now = app.state.now()
     values = {"kind": kind.strip()[:20], "ticker": ticker.strip().upper()[:40], "date": date.strip()[:20]}
@@ -211,8 +218,8 @@ _enqueue_lock = threading.Lock()
 
 @router.post("/jobs/{job_id}/cancel", response_class=HTMLResponse)
 def cancel(request: Request, conn: Conn, job_id: str, next: Annotated[str, Form()] = "") -> Response:
-    if not write_allowed(request):
-        return _refused()
+    if (blocked := _guard(request)) is not None:
+        return blocked
     jid = _job_id(job_id)
     job = store.get_job(conn, jid) if jid is not None else None
     if job is None:

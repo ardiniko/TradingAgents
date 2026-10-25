@@ -96,6 +96,7 @@ def child(paths, monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_autostart(monkeypatch):
     monkeypatch.setattr(job_routes, "AUTOSTART", False)
+    monkeypatch.setenv("TRADINGAGENTS_DASHBOARD_JOBS", "1")   # T4.10: jobs are opt-in
 
 
 @pytest.fixture
@@ -117,6 +118,7 @@ def client(app):
 
 def worker_for(paths, **kw):
     kw.setdefault("grace", 0.5)
+    kw.setdefault("post_run_cooldown", 0)   # T4.10 cooldown has its own tests
     return jm.Worker(paths["db"], paths["home"], **kw)
 
 
@@ -251,18 +253,6 @@ def test_foreign_origin_or_cross_site_is_403(client, conn, headers):
     queue(conn, {"home": client.app.state.fork_home})   # something to cancel
     assert client.post("/jobs/1/cancel", headers=headers).status_code == 403
     assert store.get_job(conn, 1).status == "queued"
-
-
-@pytest.mark.unit
-def test_plain_form_post_with_origin_null_needs_same_origin_fetch_metadata(client, conn):
-    """Referrer-Policy: no-referrer makes Chrome send ``Origin: null`` on same-origin form posts."""
-    ok = client.post("/jobs", data={"kind": "scan"}, headers={"Origin": "null", "Sec-Fetch-Site": "same-origin"})
-    assert ok.status_code == 303
-    client.app.state.jobs_last_enqueue = None
-    for headers in ({"Origin": "null", "Sec-Fetch-Site": "cross-site"}, {"Origin": "null", "Sec-Fetch-Site": "none"},
-                    {"Origin": "null"}):
-        assert client.post("/jobs", data={"kind": "scan"}, headers=headers).status_code == 403
-    assert len(store.list_jobs(conn)) == 1
 
 
 @pytest.mark.unit
@@ -644,7 +634,8 @@ def test_orphaned_running_jobs_are_failed_when_the_worker_starts(paths, conn, ch
         for jid in (gone_job, mine, nopid):
             job = store.get_job(conn, jid)
             assert (job.status, job.error_category) == ("failed", "orphaned"), jid
-        assert store.get_job(conn, live_job).status == "running"   # its process is still there
+        # T4.10: a live pid that is not ours is failed too (never killed): see test_t410_jobs_safety
+        assert (store.get_job(conn, live_job).status, alive.poll()) == ("failed", None)
         assert store.get_job(conn, queued).status in ("queued", "done")
     finally:
         alive.kill()

@@ -44,7 +44,7 @@ CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src '
 SECURITY_HEADERS = {
     "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "same-origin",
 }
 
 NAV = (
@@ -382,6 +382,16 @@ class SecurityMiddleware:
                                          "127.0.0.1 or localhost.", status_code=400)
             await response(scope, receive, send_with_headers)
             return
+        if (headers.get(b"sec-fetch-site") == b"cross-site"
+                and headers.get(b"sec-fetch-mode") != b"navigate"):
+            # a page on another site driving this dashboard (fetch, form post, image, ...): only a
+            # plain top-level navigation (a link or bookmark) is allowed through
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+                return
+            response = PlainTextResponse("Cross-site request refused.", status_code=403)
+            await response(scope, receive, send_with_headers)
+            return
         await self.app(scope, receive, send_with_headers)
 
 
@@ -407,6 +417,7 @@ def create_app(db_path: str | Path | None = None, fork_home: str | Path | None =
         # (late import: the routes package imports this module)
         from tradingagents.fork.dashboard.routes import jobs as job_routes
 
+        # (ensure_worker starts nothing unless TRADINGAGENTS_DASHBOARD_JOBS=1)
         if job_routes.AUTOSTART:
             job_routes.ensure_worker(types.SimpleNamespace(app=app))
         try:
@@ -415,7 +426,7 @@ def create_app(db_path: str | Path | None = None, fork_home: str | Path | None =
             worker = getattr(app.state, "job_worker", None)
             if worker is not None:
                 with contextlib.suppress(Exception):
-                    worker.stop()
+                    worker.stop(timeout=45)   # a daily child needs up to 3 * KILL_GRACE to clean up
 
     app = FastAPI(title="TradingAgents dashboard", docs_url=None, redoc_url=None, openapi_url=None,
                   lifespan=lifespan)
