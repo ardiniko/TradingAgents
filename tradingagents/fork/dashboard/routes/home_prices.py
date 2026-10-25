@@ -10,6 +10,8 @@ Host-allowlist and cross-site refusal come from ``SecurityMiddleware`` like ever
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from datetime import timedelta
 
 from fastapi import APIRouter, Request
@@ -22,6 +24,32 @@ from tradingagents.fork.dashboard.app import price_view, render
 router = APIRouter()
 logger = logging.getLogger(__name__)
 DAYS = 30
+BACKOFF_SECONDS = 900
+_backoff: dict[str, float] = {}   # SYMBOL -> monotonic deadline; failed fetches are not cached
+_lock = threading.Lock()
+
+
+def _monotonic() -> float:
+    return time.monotonic()
+
+
+def _backing_off(name: str) -> bool:
+    with _lock:
+        until = _backoff.get(name)
+        if until is None:
+            return False
+        if _monotonic() >= until:
+            del _backoff[name]
+            return False
+        return True
+
+
+def _record(name: str, *, failed: bool) -> None:
+    with _lock:
+        if failed:
+            _backoff[name] = _monotonic() + BACKOFF_SECONDS
+        else:
+            _backoff.pop(name, None)
 
 
 @router.get("/fragments/home-price/{symbol}", response_class=HTMLResponse)
@@ -38,12 +66,16 @@ def home_price(request: Request, symbol: str) -> HTMLResponse:
     now = request.app.state.now()
     try:
         today = now.date()
+        fetch = not _backing_off(name)
         result = prices.ohlcv(name, today - timedelta(days=DAYS * 2 + 10), today,
-                              cache_dir=prices.default_cache_dir(home), now=now, allow_fetch=True)
+                              cache_dir=prices.default_cache_dir(home), now=now, allow_fetch=fetch)
+        if fetch:
+            _record(name, failed=bool(result.error))
         closes = [b["close"] for b in result.bars][-DAYS:]
         # stale bars + error keep the old values with data-error; never a refresh trigger (no loop)
         view = price_view(closes, result.error or (None if len(closes) >= 2 else "unavailable"))
     except Exception as exc:   # never a 500: the card just says "no prices"
         logger.warning("home price fragment for %s failed: %s", name, type(exc).__name__)
+        _record(name, failed=True)
         view = price_view([], "unavailable")
     return render(request, "_home_price_fragment.html", symbol=name, v=view)

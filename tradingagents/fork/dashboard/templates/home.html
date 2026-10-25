@@ -44,7 +44,7 @@
     {% call c.card("Watchlist", meta=(watchlist.cards | length ~ " symbols"), id="watchlist") %}
       {% if watchlist.cards %}
       {% if not watchlist.cached %}
-      <p class="cache-note" id="no-price-cache">No price cache yet. Sparklines fill in after the first chart view or daily run.</p>
+      <p class="cache-note" id="no-price-cache">No price cache yet. Cards load their own prices; a card that can't reach the price source says so.</p>
       {% endif %}
       <ul class="tiles">
         {% for w in watchlist.cards %}

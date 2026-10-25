@@ -6,6 +6,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tradingagents.fork.dashboard import prices
+from tradingagents.fork.dashboard.routes import home_prices
 
 pytestmark = pytest.mark.e2e
 
@@ -15,6 +16,8 @@ def test_cold_card_lazy_loads_prices(page: Page, dash, monkeypatch):
     bars = [{"time": (today - timedelta(days=45 - i)).isoformat(), "open": 50 + i, "high": 51 + i,
              "low": 49 + i, "close": 50 + i * 0.5, "volume": 1} for i in range(46)]
     monkeypatch.setattr(prices, "fetch_bars", lambda s, a, b: bars)   # offline: the server shares this process
+    # earlier offline Overview views in this shared server process may have put ASML in backoff
+    monkeypatch.setattr(home_prices, "_backoff", {})
     cache = prices.cache_path(prices.default_cache_dir(dash.home), "ASML")
     cache.unlink(missing_ok=True)
     try:
