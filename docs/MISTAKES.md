@@ -22,8 +22,15 @@ _Read the rules before every phase. Every 3-strike failure and every escaped bug
 18. Live probes stay inside their stated call budget. Re-runs and experiments get a new line in the probe file and count against the budget.
 19. Never write raw CLI stderr or stdout into a tracked file. Record return code + a fixed error category only (stderr can carry emails or account text; the repo is public).
 20. Automated runs (daily, scan, dashboard jobs) pass every CLI option explicitly (`--analysts`, ticker, date, provider settings). The bare CLI prompts through questionary and hangs unattended.
+21. A provider API-key env var that is set, even to an empty string, switches the CLI off the subscription. `XAI_API_KEY=` makes grok report "You are using XAI_API_KEY". CLI child processes always get `XAI_API_KEY`/`ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_BASE_URL` scrubbed, and `.env` keeps unused keys commented out.
 
 ## Log (latest first)
+### 2026-10-25 · T1.5 · Grok ran in API-key mode inside the app
+- Class: environment
+- Cause: the owner's `.env` was made from the old `.env.example`, whose 16 provider keys were uncommented and empty. `tradingagents/__init__.py` loads `.env`, so `XAI_API_KEY=""` reached the environment and grok switched from the grok.com login to API-key mode. `doctor` caught it ("api_key_in_use").
+- Fix: commented out only the empty key lines in `.env` (no values read). T1.8 scrubs those vars from CLI child envs, and `doctor` warns when they're present.
+- Prevention rule: #21.
+
 ### 2026-10-25 · T0.3 · Grok X-tool allowlist failed; one probe ran with every tool on
 - Class: spec ambiguity
 - Cause: the brief assumed `--tools x_keyword_search,…` would allowlist X search. X search is a backend tool and doesn't match those names. The builder also tried `--tools XSearch`; Grok treated that as "names no tool" and enabled every tool, giving a 22-turn, 616k-token run. Headless default permissions refuse calls nobody can approve, so the shell was not approved. The builder also made extra live calls beyond the ≤6 budget (about $0.9 notional, from subscription quota).

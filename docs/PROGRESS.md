@@ -2,10 +2,11 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: wave T1.3 + T1.4 + T1.5 (parallel), then T1.6, then T1.7 live smoke · Blockers: none.
+- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.6 + T1.8 (parallel), then T1.7 live smoke, then gate · Blockers: none.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T1.5 merged: `tradingagents doctor` (+--json, --live). It found grok in API-key mode because empty API-key lines in .env reached the environment. Those lines are now commented, and doctor shows chatgpt/claude/grok all OK, Grok expiry ≈2026-11-01. Added T1.8 (subscription-only env guard), MISTAKES #21. Full + e2e green → v0.1.5.
 - 2026-10-25 T1.4 merged: ChatGrokBuild via `grok --prompt-file … --output-format json --tools ""` (`-p` cannot combine with --prompt-file), typed errors, 6-key usage on AIMessage. Live: ~3.2–3.9s, ~18–19k tokens per call; --system-prompt-override saves only ~6%, so it's off. Full + e2e green → v0.1.4.
 - 2026-10-25 T1.3 merged: seam +4/-1 in claude_code_client.py (extra_args, env); fork/providers/claude_args.py adds the isolation flags, env scrub and typed errors (rc + category only). Live haiku: 548–555 cache-creation tokens. Registry still points claude_code at the plain PR client; T1.6 rewires it. Full + e2e green → v0.1.3. Note: one `factory check full` printed "skipped: no code yet" while builders were active (git read race); the rerun was green.
 - 2026-10-25 T1.2 merged: 13 roles, TOOL_ROLES = market/news/fundamentals (turn.py:26 is the only bind_tools call), registry with a lazy grok_build stub, factory.py hook replacing the final raise. Upstream diff +31/-14 across 3 files. Full 1491 passed + e2e green → v0.1.2. Note: the builder edited factory.py via heredoc, against the Edit/Write habit (diff fine). Checkpoint-signature follow-up folded into T1.6.
