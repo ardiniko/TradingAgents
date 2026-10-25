@@ -17,6 +17,9 @@ import contextlib
 import importlib
 import pkgutil
 import re
+import sqlite3
+import threading
+import types
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -24,10 +27,11 @@ from typing import Annotated, Any
 
 import jinja2
 from fastapi import APIRouter, Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from tradingagents.fork import health as health_mod, scan as scan_mod, store
+from tradingagents.fork.dashboard import prices
 from tradingagents.fork.paths import fork_home as default_fork_home
 
 HERE = Path(__file__).resolve().parent
@@ -142,10 +146,33 @@ def clip(text: str | None, limit: int = 180) -> str:
 
 # --- shared dependencies for routes -------------------------------------------------------------
 
+_migrate_lock = threading.Lock()
+
+
 def get_conn(request: Request) -> Iterator[Any]:
-    """Per-request store connection (migrated, WAL, row factory); closed afterwards."""
-    conn = store.connect(request.app.state.db_path)
+    """Per-request store connection (migrated, WAL, row factory); closed afterwards.
+
+    Why ``check_same_thread=False``: FastAPI runs a sync generator dependency's setup, the sync
+    handler and the teardown each via the threadpool, and those can land on different threads. A
+    default sqlite3 connection then raises ``ProgrammingError: SQLite objects created in a thread``
+    intermittently (a 500). The connection is still private to one request (opened and closed
+    around exactly one handler call, never shared between requests), so there is no concurrent use
+    of a single connection; WAL plus ``busy_timeout`` keep many such readers safe. The schema is
+    migrated once per app through ``store.connect``.
+    """
+    app = request.app
+    target = store.db_path(app.state.db_path)
+    if not getattr(app.state, "db_ready", False):
+        with _migrate_lock:
+            if not getattr(app.state, "db_ready", False):
+                store.connect(app.state.db_path).close()
+                app.state.db_ready = True
+    conn = sqlite3.connect(target, timeout=store.db.BUSY_TIMEOUT_MS / 1000, isolation_level=None,
+                           check_same_thread=False)
     try:
+        conn.row_factory = sqlite3.Row
+        conn.execute(f"PRAGMA busy_timeout = {store.db.BUSY_TIMEOUT_MS}")
+        conn.execute("PRAGMA foreign_keys = ON")
         yield conn
     finally:
         conn.close()
@@ -179,9 +206,8 @@ def _health_view(conn: Any, now: datetime) -> dict[str, Any]:
         snap = health_mod.latest(conn)
     except Exception:   # a corrupt snapshot must not take the page down
         snap = None
-    view: dict[str, Any] = {"present": snap is not None, "pills": [], "stale": None, "notes": []}
+    view: dict[str, Any] = {"present": snap is not None, "pills": [], "snapshot": snap}
     if snap is None:
-        view["stale"] = "No health snapshot yet. Run `tradingagents doctor` or the daily run to record one."
         view["pills"] = [{"name": n, "tone": "mute", "state": "unknown", "version": None, "detail": None}
                          for n in SUBSCRIPTIONS]
         view.update(grok_expiry=None, last_daily=None, lock="unknown", overall=None)
@@ -214,19 +240,36 @@ def _health_view(conn: Any, now: datetime) -> dict[str, Any]:
                           "at": stamp(snap.last_daily_run_at)} if snap.last_daily_run_at else None
     view["lock"] = "held" if snap.run_lock_held else "idle"
     view["overall"] = snap.overall_ok
-    if health_mod.is_stale(snap, now=now):
-        view["stale"] = f"Health snapshot is {age(snap.taken_at, now).replace(' ago', '')} old."
-    view["notes"] = [w.get("category", "").replace("_", " ") for w in snap.warnings]
     return view
 
 
-def _watchlist_view(conn: Any, home: Path) -> dict[str, Any]:
+def _banner_view(snap: Any, now: datetime) -> list[dict[str, str]]:
+    # One decision point for "what needs the owner's eye": the Health page's own banner logic.
+    # (late import: the routes package imports this module)
+    from tradingagents.fork.dashboard.routes.health import health_banner
+
+    return [{"tone": tone, "text": text} for tone, text in health_banner(snap, now)]
+
+
+def _spark_view(symbol: str, home: Path, now: datetime) -> dict[str, Any]:
+    closes = prices.sparkline_points(symbol, 30, cache_dir=prices.default_cache_dir(home), now=now,
+                                     allow_fetch=False)
+    if len(closes) < 2:
+        return {"spark": None, "last": None, "delta": None, "delta_tone": "mute"}
+    last, prev = closes[-1], closes[-2]
+    delta = (last / prev - 1) * 100 if prev else None
+    tone = "mute" if delta is None or abs(delta) < 0.005 else ("pos" if delta > 0 else "neg")
+    return {"spark": closes, "last": last, "delta": delta, "delta_tone": tone}
+
+
+def _watchlist_view(conn: Any, home: Path, now: datetime) -> dict[str, Any]:
     symbols = sorted(scan_mod.read_watchlist(home))
     latest = {d.ticker.upper(): d for d in store.latest_decision_per_ticker(conn)}
     cards = []
     for symbol in symbols:
         d = latest.get(symbol)
         cards.append({
+            **_spark_view(symbol, home, now),
             "symbol": symbol,
             "rating": d.rating if d else None,
             "tone": rating_tone(d.rating) if d else "mute",
@@ -234,9 +277,35 @@ def _watchlist_view(conn: Any, home: Path) -> dict[str, Any]:
             "thesis": clip(d.thesis) if d and d.thesis else None,
             "degraded": list(d.degraded_flags) if d else [],
             "asset_class": d.asset_class if d else None,
-            "spark": None,   # T4.6 fills this with a close series
         })
-    return {"cards": cards, "path": str(home / "watchlist.toml")}
+    return {"cards": cards, "path": str(home / "watchlist.toml"),
+            "cached": any(c["spark"] for c in cards)}
+
+
+DIGEST_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}\.(?:md|html)$")
+
+
+def digest_file(home: Path, name: str) -> Path | None:
+    """``<home>/digests/<name>`` when ``name`` is a plain digest file name that exists there."""
+    if not DIGEST_NAME.fullmatch(name):
+        return None
+    root = (home / "digests").resolve()
+    path = (root / name).resolve()
+    return path if path.parent == root and path.is_file() else None
+
+
+def _digest_view(conn: Any, home: Path) -> dict[str, Any] | None:
+    try:
+        row = store.latest_digest(conn)
+    except Exception:
+        return None
+    if row is None:
+        return None
+    for stored in (row.html_path, row.md_path):
+        name = Path(stored).name if stored else ""
+        if digest_file(home, name):
+            return {"day": row.day, "href": f"/digests/{name}"}
+    return None
 
 
 def _scan_view(conn: Any) -> dict[str, Any] | None:
@@ -267,7 +336,10 @@ def _runs_view(conn: Any) -> list[dict[str, Any]]:
 
 def home_context(app: FastAPI, conn: Any) -> dict[str, Any]:
     now = app.state.now()
-    return {"health": _health_view(conn, now), "watchlist": _watchlist_view(conn, app.state.fork_home),
+    health = _health_view(conn, now)
+    return {"health": health, "banner": _banner_view(health.pop("snapshot", None), now),
+            "watchlist": _watchlist_view(conn, app.state.fork_home, now),
+            "digest": _digest_view(conn, app.state.fork_home),
             "scan": _scan_view(conn), "runs": _runs_view(conn), "active": "home"}
 
 
@@ -329,7 +401,24 @@ def _include_route_modules(app: FastAPI) -> None:
 
 def create_app(db_path: str | Path | None = None, fork_home: str | Path | None = None,
                results_dir: str | Path | None = None, *, now: Callable[[], datetime] | None = None) -> FastAPI:
-    app = FastAPI(title="TradingAgents dashboard", docs_url=None, redoc_url=None, openapi_url=None)
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Start the job worker at boot so queued jobs never wait for someone to open /jobs.
+        # (late import: the routes package imports this module)
+        from tradingagents.fork.dashboard.routes import jobs as job_routes
+
+        if job_routes.AUTOSTART:
+            job_routes.ensure_worker(types.SimpleNamespace(app=app))
+        try:
+            yield
+        finally:
+            worker = getattr(app.state, "job_worker", None)
+            if worker is not None:
+                with contextlib.suppress(Exception):
+                    worker.stop()
+
+    app = FastAPI(title="TradingAgents dashboard", docs_url=None, redoc_url=None, openapi_url=None,
+                  lifespan=lifespan)
     app.state.db_path = Path(db_path) if db_path else None
     app.state.fork_home = Path(fork_home) if fork_home else default_fork_home()
     app.state.results_dir = Path(results_dir) if results_dir else _default_results_dir()
@@ -341,6 +430,20 @@ def create_app(db_path: str | Path | None = None, fork_home: str | Path | None =
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, conn: Conn) -> HTMLResponse:
         return render(request, "home.html", **home_context(request.app, conn))
+
+    @app.get("/digests/{name}")
+    def digest(request: Request, name: str):
+        # Only <fork home>/digests/YYYY-MM-DD.(md|html); everything else is a 404 (no traversal).
+        path = digest_file(request.app.state.fork_home, name)
+        if path is None:
+            return render(request, "error.html", status_code=404, code=404, title="Digest not found",
+                          detail="No digest file by that name.")
+        if path.suffix == ".md":
+            return FileResponse(path, media_type="text/plain; charset=utf-8")
+        # The generated HTML digest is self-contained: allow its inline style, forbid script/network.
+        return FileResponse(path, media_type="text/html; charset=utf-8", headers={
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+                                       "frame-ancestors 'none'; sandbox"})
 
     @app.exception_handler(404)
     async def not_found(request: Request, exc: Exception) -> HTMLResponse:
