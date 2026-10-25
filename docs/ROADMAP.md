@@ -118,7 +118,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
 ## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: active
 Milestone: the sentiment analyst sees Grok X sentiment plus free retail data, degrades cleanly, respects look-ahead, picks analysts per asset class, and the `scan` command works.
 Gate: full + e2e green · tester runs `scan` + one live analysis and checks the report sections · advisor sign-off → tag v0.3.0
-- [ ] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
+- [~] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
   - Accept: the argv is `grok --prompt-file <tmp> --output-format streaming-json --max-turns 6 --disallowed-tools <every non-X tool>`, with the default permission mode and an empty temp cwd (MISTAKES #13, #14, #17; `-p` can't be combined with `--prompt-file`, T1.4).
   - Accept (fail-open guard, advisor gate 1): a denylist fails open when a grok update adds a tool. So the X fetch runs only when `grok --version` equals the version tested for this denylist (constant shared with doctor); any other version → `unavailable: untested_cli_version` (degraded), no call. Before trying a denylist, re-probe the allowlist forms once (≤2 live calls) to check whether any `--tools` value now keeps X search; prefer an allowlist if one works.
     - The denylist covers both `run_terminal_cmd` and `run_terminal_command`, plus write, search_replace, read_file, list_dir, grep, glob, web_search, web_fetch, open_page*, Agent/spawn_subagent, scheduler_*, workflow, monitor, use_tool, search_tool, image_* and *_to_video.
@@ -134,7 +134,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: `is_historical(trade_date)` → returns the `withheld` sentinel without calling grok.
   - Accept: auth, rate-limit or timeout errors → return the `unavailable` sentinel with a reason; never raise into the graph.
   - Accept: posts are wrapped as quoted data in the downstream prompt (test asserts the delimiter is present and instruction-like text inside is not executed as a prompt section).
-- [ ] T2.2 Free retail sources: ApeWisdom + StockTwits + Reddit RSS + cashtag mapping · slice B · owns: tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/sentiment/retail.py, tradingagents/fork/sentiment/symbols.py, tests/fork/test_retail.py, tests/fork/test_symbols_cashtag.py · deps: T0.1 · ETA 1h30 · attempts 0
+- [~] T2.2 Free retail sources: ApeWisdom + StockTwits + Reddit RSS + cashtag mapping · slice B · owns: tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/sentiment/retail.py, tradingagents/fork/sentiment/symbols.py, tests/fork/test_retail.py, tests/fork/test_symbols_cashtag.py · deps: T0.1 · ETA 1h30 · attempts 0
   - Accept: the ApeWisdom client (`all-stocks`/`all-crypto` filters, rank, mentions, mentions_24h_ago, upvotes) has a 10s timeout and 1 retry, and returns the `unavailable` sentinel on failure. It is live-only (`withheld` for historical dates).
   - Accept: `retail.collect(symbol, date)` combines the upstream StockTwits and Reddit vendors (imported, not copied) with ApeWisdom into one dated summary.
   - Accept: `symbols.cashtag()` is table-tested: AAPL→$AAPL, BTC-USD→$BTC, ETH-USD→$ETH, SPY→$SPY, VOD.L→None unless mapped in config.
@@ -142,7 +142,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: with the fork enabled, the sentiment prompt carries X + retail blocks with source and timestamps. Without fork config, the upstream prompt is byte-identical (snapshot test).
   - Accept: if Grok is unavailable, the run completes, the state has `degraded: ["grok_unavailable"]`, and the sentiment report states it.
   - Accept: for a historical date, the report states that live social data was withheld.
-- [ ] T2.4 Analysts chosen per asset class · slice C · owns: tradingagents/fork/asset_class.py, tradingagents/fork/roles.py, tests/fork/test_asset_class.py, tests/e2e/test_crypto_e2e.py · deps: T1.2 · ETA 1h · attempts 0
+- [~] T2.4 Analysts chosen per asset class · slice C · owns: tradingagents/fork/asset_class.py, tradingagents/fork/roles.py, tests/fork/test_asset_class.py, tests/e2e/test_crypto_e2e.py · deps: T1.2 · ETA 1h · attempts 0
   - Accept: `classify()` → `us_equity|us_etf|crypto|non_us_equity`, from the Yahoo quoteType/suffix (fixture-tested) and cached.
   - Accept: crypto gets analysts [market, sentiment, news]; the others get all four. A config override is possible.
   - Accept: an offline E2E for BTC-USD runs without the fundamentals analyst and benchmarks against BTC-USD.
@@ -151,7 +151,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: with Grok down, a scan is still produced with `degraded: true`.
   - Accept: `--analyze-top K` runs analyses sequentially for the top K symbols not in the watchlist.
   - Accept: the global file lock `<fork home>/run.lock` (fcntl) makes a second holder fail fast with `AlreadyRunning`.
-- [ ] T2.6 Phase 1 should-fixes: doctor grok probes isolated + ChatGPT retries pinned · slice E · owns: tradingagents/fork/doctor.py, tradingagents/fork/providers/registry.py, tests/fork/test_phase1_followups.py · deps: — · ETA 30m · attempts 0
+- [~] T2.6 Phase 1 should-fixes: doctor grok probes isolated + ChatGPT retries pinned · slice E · owns: tradingagents/fork/doctor.py, tradingagents/fork/providers/registry.py, tests/fork/test_phase1_followups.py · deps: — · ETA 30m · attempts 0
   - Accept: `doctor.scrubbed_env("grok")` returns `grok_build.isolate_env(environ)`, so the `--version`/`models` probes run with the same isolated env as the app (advisor gate 1 round 2). Test asserts the GROK_* isolation switches are present in the probe env.
   - Accept: the fork-built ChatGPT client (registry `chatgpt` factory) has its SDK `max_retries` pinned to 0 when the fork is on, so a 429 reaches the fallback chain without SDK backoff delays. Upstream's own retry settings are untouched when the fork is off. Check where upstream passes `max_retries` (TRADINGAGENTS_LLM_MAX_RETRIES) and document it. Test both.
 
