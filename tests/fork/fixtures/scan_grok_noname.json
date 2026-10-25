@@ -1,0 +1,6 @@
+{"_unmeasured": true, "_stream": [
+  {"type": "tool_call", "toolCallId": "call_1", "title": "X search:", "status": "in_progress", "toolName": "X search:", "rawInput": {}},
+  {"type": "tool_call_update", "toolCallId": "call_1", "status": "completed", "rawOutput": {}},
+  {"type": "text", "data": "{\"cashtags\": [{\"cashtag\": \"$PLTR\", \"narrative\": \"x\"}]}"},
+  {"type": "end", "stopReason": "end_turn", "num_turns": 2, "usage": {"input_tokens": 1, "output_tokens": 1, "reasoning_tokens": 0, "total_tokens": 2, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}
+]}
