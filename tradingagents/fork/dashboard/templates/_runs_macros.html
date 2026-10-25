@@ -1,0 +1,38 @@
+{#- Macros shared by the runs, run-detail and ticker pages. Import with:
+    {% import "_runs_macros.html" as rm %} -#}
+{% import "_components.html" as c %}
+
+{#- A row of small degraded-flag badges; nothing when the list is empty. -#}
+{% macro flags(items) -%}
+{% for f in items %}{{ c.badge(f, "warn", "degraded flag") }} {% endfor %}
+{%- endmacro %}
+
+{#- Sentiment score -1..1 as a centred meter (inline SVG, no script). -#}
+{% macro score_meter(score, label="Sentiment score") -%}
+{% if score is none %}<span class="dim">no score</span>{% else %}
+{% set pos = ((score + 1) / 2 * 100) | round(1) %}
+{% set tone = "pos" if score > 0.15 else ("neg" if score < -0.15 else "warn") %}
+<span class="rn-meter tone-{{ tone }}">
+  <svg viewBox="0 0 100 12" role="img" aria-label="{{ label }} {{ '%+.2f' | format(score) }}" preserveAspectRatio="none">
+    <rect class="rn-meter-track" x="0" y="4" width="100" height="4" rx="2"/>
+    {% if score >= 0 %}<rect class="rn-meter-fill" x="50" y="4" width="{{ pos - 50 }}" height="4"/>{% else %}<rect class="rn-meter-fill" x="{{ pos }}" y="4" width="{{ 50 - pos }}" height="4"/>{% endif %}
+    <line class="rn-meter-mid" x1="50" y1="0" x2="50" y2="12"/>
+    <circle class="rn-meter-dot" cx="{{ pos }}" cy="6" r="3.2"/>
+  </svg>
+  <span class="num">{{ "%+.2f" | format(score) }}</span>
+</span>
+{% endif %}
+{%- endmacro %}
+
+{#- Forward-return chips, one per settled horizon. Renders nothing for an empty list. -#}
+{% macro chips(items) -%}
+{% for s in items %}<span class="rn-chip tone-{{ s.tone }}" title="{{ s.title }}"><span class="rn-chip-h num">{{ s.horizon }}</span><span class="num">{{ s.ret }}</span></span> {% endfor %}
+{%- endmacro %}
+
+{#- Horizontal share bar, percent 0..100. -#}
+{% macro share(percent, label="Share") -%}
+<svg class="rn-share" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="{{ label }} {{ percent }}%">
+  <rect class="rn-share-track" x="0" y="0" width="100" height="6" rx="1"/>
+  <rect class="rn-share-fill" x="0" y="0" width="{{ [percent, 1] | max }}" height="6" rx="1"/>
+</svg>
+{%- endmacro %}

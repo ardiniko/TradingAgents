@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% import "_runs_macros.html" as rm %}
+{% block title %}Run #{{ run.id }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/runs.css">{% endblock %}
+{% block content %}
+
+{# ---- header strip -------------------------------------------------------------------------- #}
+<section class="strip rn-head tone-{{ run.tone }}" id="run-head" aria-label="Run summary">
+  <div class="rn-head-id">
+    <h1 class="rn-title num">Run #{{ run.id }}</h1>
+    {{ c.badge(run.status, run.tone) }}
+  </div>
+  <dl class="strip-facts">
+    <div class="fact"><dt>Kind</dt><dd class="num">{{ run.kind }}</dd></div>
+    <div class="fact"><dt>Trigger</dt><dd class="num">{{ run.trigger }}</dd></div>
+    <div class="fact"><dt>Started</dt><dd class="num" title="{{ run.started_at | age(now) }}">{{ run.started_at | stamp }} UTC</dd></div>
+    <div class="fact"><dt>Finished</dt><dd class="num">{% if run.finished_at %}{{ run.finished_at | stamp }} UTC{% else %}still running{% endif %}</dd></div>
+    <div class="fact"><dt>Duration</dt><dd class="num">{{ run.duration }}</dd></div>
+    <div class="fact"><dt>Fork version</dt><dd class="num">{{ run.fork_version or "not recorded" }}</dd></div>
+    <div class="fact"><dt>Upstream</dt><dd class="num">{{ run.upstream_version or "not recorded" }}</dd></div>
+    {% if run.error %}<div class="fact fact-alert tone-neg" id="run-error"><dt>Error category</dt><dd class="num">{{ run.error }}</dd></div>{% endif %}
+  </dl>
+  {% if run.notes %}
+  <p class="strip-note rn-notes">{% for k, v in run.notes %}<span class="rn-note"><span class="dim">{{ k }}</span> <span class="num">{{ v }}</span></span>{% endfor %}</p>
+  {% endif %}
+</section>
+<p class="rn-back"><a href="/runs">All runs</a></p>
+
+{# ---- decisions ----------------------------------------------------------------------------- #}
+{% call c.card("Decisions", meta=(decisions | length ~ " recorded" ~ (", " ~ n_flagged ~ " degraded" if n_flagged else "")), id="decisions") %}
+  {% if decisions %}
+  <ul class="rn-decisions">
+    {% for d in decisions %}
+    <li class="rn-decision tone-{{ d.tone }}" data-ticker="{{ d.ticker }}">
+      <div class="rn-decision-top">
+        <a class="rn-symbol num" href="/tickers/{{ d.ticker | urlencode }}">{{ d.ticker }}</a>
+        {{ c.rating(d.rating) }}
+        {% if d.shadow %}{{ c.badge("shadow", "mute", "Shadow run: not part of the watchlist record") }}{% endif %}
+        {{ rm.flags(d.flags) }}
+        <span class="rn-decision-meta num dim">{{ d.trade_date }}{% if d.asset_class %} / {{ d.asset_class }}{% endif %}{% if d.hash %} / <span title="{{ d.hash_full }}">#{{ d.hash }}</span>{% endif %}</span>
+      </div>
+      <p class="rn-thesis">{% if d.thesis %}{{ d.thesis }}{% else %}<span class="dim">No thesis recorded.</span>{% endif %}</p>
+      {% if d.roles %}
+      <dl class="rn-roles" aria-label="Role map for {{ d.ticker }}">
+        {% for r in d.roles %}
+        <div class="rn-role">
+          <dt>{{ r.role | replace("_", " ") }}</dt>
+          <dd class="num">{{ r.provider }}/{{ r.model }}{% if r.effort %} <span class="dim">{{ r.effort }}</span>{% endif %}{% if r.fallbacks %} <span class="rn-fb" title="Fallback chain">then {{ r.fallbacks | join(", then ") }}</span>{% endif %}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+      {% else %}
+      <p class="dim rn-no-roles">No role map recorded.</p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ c.empty("This run recorded no decisions", "Scans, settlements and failed runs have none. An analysis writes one per ticker.") }}
+  {% endif %}
+{% endcall %}
+
+{# ---- role calls ---------------------------------------------------------------------------- #}
+{% call c.card("Role calls", meta=(role_calls | length ~ " rows" if role_calls else none), id="role-calls", flush=true) %}
+  {% if role_calls %}
+  <div class="rn-providers" id="provider-totals">
+    {% for p in providers %}
+    <div class="rn-provider">
+      <div class="rn-provider-name">{{ p.provider }}{% if p.fallbacks %} {{ c.badge("fallback target", "info") }}{% endif %}</div>
+      <div class="rn-provider-stats num">
+        <span>{{ p.calls }} calls</span>
+        <span class="{% if p.failures %}rn-bad{% endif %}">{{ p.failures }} failed</span>
+        <span>{{ p.tin_fmt }} in</span><span>{{ p.tout_fmt }} out</span><span>{{ p.wall_fmt }}</span>
+      </div>
+      {{ rm.share(p.share, p.provider ~ " share of wall time") }}
+    </div>
+    {% endfor %}
+  </div>
+  {% call c.table(["Role", "Ticker", "Provider", "Model", ">Calls", ">Failures", ">Tokens in", ">Tokens out", ">Wall", "Fallback from"], label="Role calls") %}
+    {% for r in role_calls %}
+    <tr{% if r.fallback_from %} class="rn-row-fb"{% endif %}>
+      <td>{{ r.role | replace("_", " ") }}</td>
+      <td class="num">{{ r.ticker or "-" }}</td>
+      <td class="num">{{ r.provider }}</td>
+      <td class="num">{{ r.model }}{% if r.effort %} <span class="dim">{{ r.effort }}</span>{% endif %}</td>
+      <td class="num r">{{ r.calls }}</td>
+      <td class="num r{% if r.failures %} rn-bad{% endif %}">{{ r.failures }}</td>
+      <td class="num r" title="{{ r.tin_raw }}">{{ r.tin }}</td>
+      <td class="num r" title="{{ r.tout_raw }}">{{ r.tout }}</td>
+      <td class="num r">{{ r.wall }}</td>
+      <td>{% if r.fallback_from %}{{ c.badge(r.fallback_from, "info", "The primary provider failed; this provider answered") }}{% else %}<span class="dim">-</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  {% endcall %}
+  {% else %}
+  {{ c.empty("No role calls recorded", "Runs that call a model record provider, tokens and time per role.") }}
+  {% endif %}
+{% endcall %}
+
+{# ---- X and retail -------------------------------------------------------------------------- #}
+<div class="rn-pair">
+  {% call c.card("X sentiment", meta=(x_payloads | length ~ " fetched" if x_payloads else none), id="x-payloads") %}
+    {% if x_payloads %}
+    <ul class="rn-sources">
+      {% for x in x_payloads %}
+      <li class="rn-source" data-ticker="{{ x.ticker }}">
+        <div class="rn-source-top">
+          <span class="rn-symbol num">{{ x.ticker }}</span>
+          {{ c.badge(x.status, x.tone) }}
+          {% if x.reason %}<span class="dim">{{ x.reason }}</span>{% endif %}
+          {% if x.cashtag %}<span class="num dim">{{ x.cashtag }}</span>{% endif %}
+          {% for w in x.warnings %}{{ c.badge(w, "warn", "Posts flagged by the model") }}{% endfor %}
+        </div>
+        {% if x.status == "ok" %}
+        <div class="rn-source-grid">
+          <div><span class="dim">Score</span> {{ rm.score_meter(x.score) }}</div>
+          <div><span class="dim">Volume</span> <span class="num">{{ x.trend or "unknown" }}</span></div>
+          <div><span class="dim">Notable posts</span> <span class="num">{{ x.n_posts }}</span></div>
+          <div><span class="dim">Tokens</span> <span class="num">{{ x.tokens }}</span></div>
+        </div>
+        {% if x.themes %}<p class="rn-themes">{% for t in x.themes %}<span class="rn-theme">{{ t }}</span> {% endfor %}</p>{% endif %}
+        {% if x.posts %}
+        <details class="rn-posts">
+          <summary>{{ x.n_posts }} notable post{{ "" if x.n_posts == 1 else "s" }}</summary>
+          <ul>
+            {% for p in x.posts %}
+            <li><span class="num dim">{{ p.author }} {{ p.ts }}</span> {{ p.text }}{% if p.url %} <a href="{{ p.url }}" rel="noopener noreferrer nofollow">source</a>{% endif %}</li>
+            {% endfor %}
+          </ul>
+        </details>
+        {% endif %}
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ c.empty("No X data for this run", "The X fetch runs with analyses. Unavailable or withheld fetches are still listed here.") }}
+    {% endif %}
+  {% endcall %}
+
+  {% call c.card("Retail attention", meta=(retail | length ~ " tickers" if retail else none), id="retail") %}
+    {% if retail %}
+    <ul class="rn-sources">
+      {% for r in retail %}
+      <li class="rn-source" data-ticker="{{ r.ticker }}">
+        <div class="rn-source-top"><span class="rn-symbol num">{{ r.ticker }}</span><span class="dim num">{{ r.fetched_at | stamp }}</span></div>
+        <dl class="rn-retail">
+          <div><dt>StockTwits {{ c.badge(r.stocktwits.status, r.stocktwits.tone) }}</dt>
+            <dd class="num">{% if r.stocktwits.status == "ok" %}{{ r.stocktwits.messages if r.stocktwits.messages is not none else "-" }} msgs, {{ r.stocktwits.bullish if r.stocktwits.bullish is not none else "-" }} up / {{ r.stocktwits.bearish if r.stocktwits.bearish is not none else "-" }} down{% if r.stocktwits.ratio %}, {{ r.stocktwits.ratio }} bullish{% endif %}{% else %}{{ r.stocktwits.reason or "no data" }}{% endif %}</dd></div>
+          <div><dt>Reddit {{ c.badge(r.reddit.status, r.reddit.tone) }}</dt>
+            <dd class="num">{% if r.reddit.status == "ok" %}{{ r.reddit.total }} mentions{% for sub, n in r.reddit.mentions.items() %}{{ ", " if loop.first else " " }}r/{{ sub }} {{ n }}{% endfor %}{% else %}{{ r.reddit.reason or "no data" }}{% endif %}</dd>
+            {% for t in r.reddit.titles %}<dd class="rn-title-line">{{ t }}</dd>{% endfor %}</div>
+          <div><dt>ApeWisdom {{ c.badge(r.apewisdom.status, r.apewisdom.tone) }}</dt>
+            <dd class="num">{% if r.apewisdom.status == "ok" and r.apewisdom.ranked %}rank {{ r.apewisdom.rank }}, {{ r.apewisdom.mentions if r.apewisdom.mentions is not none else "-" }} mentions{% if r.apewisdom.delta is not none %} ({{ "%+d" | format(r.apewisdom.delta) }} in 24h){% endif %}{% elif r.apewisdom.status == "ok" %}not ranked{% else %}{{ r.apewisdom.reason or "no data" }}{% endif %}</dd></div>
+        </dl>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ c.empty("No retail data for this run", "StockTwits, Reddit and ApeWisdom summaries are stored with each analysis.") }}
+    {% endif %}
+  {% endcall %}
+</div>
+
+{# ---- linked records ------------------------------------------------------------------------ #}
+{% if scans or digests or jobs %}
+<div class="rn-linked" id="linked">
+  {% if scans %}
+  {% call c.card("Scans", meta=(scans | length ~ " linked"), id="run-scans") %}
+    <ul class="rn-list">
+      {% for s in scans %}
+      <li><a class="num" href="/scans/{{ s.id }}">Scan #{{ s.id }}</a> <span class="dim num">{{ s.created_at | stamp }}</span>
+        {{ s.n_items }} rows{% if s.top %}, top {{ s.top | join(", ") }}{% endif %}
+        {% if s.degraded %}{{ c.badge("degraded", "warn", s.reasons.values() | join(", ")) }}{% endif %}
+        {% for src in s.sources %}{{ c.badge(src, "info") }}{% endfor %}</li>
+      {% endfor %}
+    </ul>
+  {% endcall %}
+  {% endif %}
+  {% if digests %}
+  {% call c.card("Digests", meta=(digests | length ~ " linked"), id="run-digests") %}
+    <ul class="rn-list">
+      {% for g in digests %}
+      <li><span class="num">Digest #{{ g.id }}</span> <span class="dim num">{{ g.day }}</span>
+        {% if g.has_md %}{{ c.badge("markdown", "mute") }}{% endif %}{% if g.has_html %}{{ c.badge("html", "mute") }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% endcall %}
+  {% endif %}
+  {% if jobs %}
+  {% call c.card("Jobs", meta=(jobs | length ~ " linked"), id="run-jobs") %}
+    <ul class="rn-list">
+      {% for j in jobs %}
+      <li><a class="num" href="/jobs">Job #{{ j.id }}</a> {{ j.kind }} {{ c.badge(j.status, j.tone) }}
+        <span class="dim num">{{ j.duration }}</span>{% if j.error %} {{ c.badge(j.error | replace("_", " "), "neg") }}{% endif %}
+        {% if j.params %}<span class="dim num rn-params">{{ j.params }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% endcall %}
+  {% endif %}
+</div>
+{% endif %}
+
+{% endblock %}

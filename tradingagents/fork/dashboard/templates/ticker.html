@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% import "_runs_macros.html" as rm %}
+{% block title %}{{ symbol }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/runs.css">{% endblock %}
+{% block content %}
+
+<section class="strip rn-head tone-{{ latest.tone if latest else 'mute' }}" id="ticker-head" aria-label="{{ symbol }} summary">
+  <div class="rn-head-id">
+    <h1 class="rn-title num">{{ symbol }}</h1>
+    {% if latest %}{{ c.rating(latest.rating) }}{% else %}{{ c.badge("no decisions", "mute") }}{% endif %}
+  </div>
+  <dl class="strip-facts">
+    <div class="fact"><dt>Asset class</dt><dd class="num">{{ asset_class or "unknown" }}</dd></div>
+    <div class="fact"><dt>Latest rating</dt><dd class="num">{{ latest.rating if latest else "none" }}</dd></div>
+    <div class="fact"><dt>Latest decision</dt><dd class="num">{{ latest.trade_date if latest else "never" }}</dd></div>
+    <div class="fact"><dt>Decisions</dt><dd class="num">{{ rows | length }}{% if truncated %}+{% endif %}</dd></div>
+    {% if n_degraded %}<div class="fact fact-alert tone-warn"><dt>Degraded</dt><dd class="num">{{ n_degraded }}</dd></div>{% endif %}
+  </dl>
+  <a class="btn" id="detail-link" href="/tickers/{{ symbol | urlencode }}/detail">Price chart and sentiment</a>
+</section>
+<p class="rn-back"><a href="/">Overview</a></p>
+
+{% if known %}
+{% call c.card("Rating timeline", meta=(timeline.first ~ " to " ~ timeline.last if timeline.n > 1 else timeline.first), id="timeline") %}
+  <svg class="rn-timeline" viewBox="0 0 {{ timeline.width }} {{ timeline.height }}" role="img"
+       aria-label="Rating timeline for {{ symbol }}, {{ timeline.n }} decisions, oldest on the left">
+    {% for row in timeline.rows %}
+    <line class="rn-grid" x1="{{ timeline.left - 10 }}" x2="{{ timeline.width - timeline.right }}" y1="{{ row.y }}" y2="{{ row.y }}"/>
+    <text class="rn-axis" x="{{ timeline.left - 18 }}" y="{{ row.y + 4 }}" text-anchor="end">{{ row.label }}</text>
+    {% endfor %}
+    {% if timeline.line %}<polyline class="rn-line" points="{{ timeline.line }}" fill="none"/>{% endif %}
+    {% for p in timeline.points %}
+    <a href="/runs/{{ p.run_id }}" aria-label="{{ p.title }}">
+      <circle class="rn-marker tone-{{ p.tone }}{% if p.shadow %} rn-shadow{% endif %}{% if p.latest %} rn-latest{% endif %}" cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 7 if p.latest else 5 }}"><title>{{ p.title }}</title></circle>
+    </a>
+    {% endfor %}
+    <text class="rn-axis" x="{{ timeline.points[0].x }}" y="{{ timeline.axis_y }}" text-anchor="start">{{ timeline.first }}</text>
+    {% if timeline.n > 1 %}<text class="rn-axis" x="{{ timeline.points[-1].x }}" y="{{ timeline.axis_y }}" text-anchor="end">{{ timeline.last }}</text>{% endif %}
+  </svg>
+  {% if timeline.truncated %}<p class="dim rn-foot">Showing the latest {{ timeline.n }} decisions.</p>{% endif %}
+{% endcall %}
+
+{% call c.card("Decision history", meta=(rows | length ~ " decisions"), id="history", flush=true) %}
+  {% set cols = ["Date", "Rating", "Thesis", "Flags", "Run", ">Inputs"] %}
+  {% if has_settlements %}{% set cols = ["Date", "Rating", "Thesis", "Forward returns", "Flags", "Run", ">Inputs"] %}{% endif %}
+  {% call c.table(cols, label=symbol ~ " decision history") %}
+    {% for r in rows %}
+    <tr data-decision="{{ r.id }}">
+      <td class="num">{{ r.trade_date }}{% if r.shadow %} {{ c.badge("shadow", "mute", "Shadow run") }}{% endif %}</td>
+      <td>{{ c.rating(r.rating) }}</td>
+      <td class="rn-thesis-cell">{% if r.thesis %}{{ r.thesis | clip(260) }}{% else %}<span class="dim">No thesis recorded.</span>{% endif %}</td>
+      {% if has_settlements %}<td class="rn-chips">{{ rm.chips(r.chips) }}{% if not r.chips %}<span class="dim">pending</span>{% endif %}</td>{% endif %}
+      <td>{{ rm.flags(r.flags) }}{% if not r.flags %}<span class="dim">-</span>{% endif %}</td>
+      <td class="num"><a href="/runs/{{ r.run_id }}">#{{ r.run_id }}</a></td>
+      <td class="num r dim">{{ r.hash or "-" }}</td>
+    </tr>
+    {% endfor %}
+  {% endcall %}
+{% endcall %}
+{% else %}
+{% call c.card("Decision history", id="history") %}
+  {{ c.empty("No decisions for " ~ symbol, "Run an analysis for this symbol, or check the spelling. Decisions appear here once a run records one.") }}
+{% endcall %}
+{% endif %}
+
+{% endblock %}

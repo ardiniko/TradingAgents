@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% block title %}Runs{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/runs.css">{% endblock %}
+{% block content %}
+
+<form class="rn-filters" method="get" action="/runs" aria-label="Filter runs">
+  <label class="rn-field"><span>Kind</span>
+    <select name="kind">
+      <option value=""{% if not sel_kind %} selected{% endif %}>all kinds</option>
+      {% for k in kinds %}<option value="{{ k }}"{% if k == sel_kind %} selected{% endif %}>{{ k }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="rn-field"><span>Status</span>
+    <select name="status">
+      <option value=""{% if not sel_status %} selected{% endif %}>all statuses</option>
+      {% for s in statuses %}<option value="{{ s }}"{% if s == sel_status %} selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="rn-field"><span>Per page</span>
+    <select name="limit">
+      {% for n in (25, 50, 100, 200) %}<option value="{{ n }}"{% if n == limit %} selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="btn" type="submit">Apply</button>
+  {% if filtered %}<a class="rn-clear" href="/runs">Clear filters</a>{% endif %}
+  <span class="rn-count num" id="runs-count">{% if total %}{{ first }}-{{ last }} of {{ total }}{% else %}0 runs{% endif %}</span>
+</form>
+
+{% call c.card("Runs", meta=("newest first" if total else none), id="runs-list", flush=true) %}
+  {% if runs %}
+  {% call c.table(["Run", "Kind", "Trigger", "Status", "Signals", "Started", ">Duration", ">Decisions"], label="Runs") %}
+    {% for r in runs %}
+    <tr data-run="{{ r.id }}">
+      <td class="num"><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td>
+      <td>{{ r.kind }}</td>
+      <td class="dim">{{ r.trigger }}</td>
+      <td>{{ c.badge(r.status, r.tone) }}</td>
+      <td class="rn-signals">
+        {% if r.n_degraded %}{{ c.badge(r.n_degraded ~ " degraded", "warn", r.n_degraded ~ " decision(s) carry degraded flags") }}{% endif %}
+        {% if r.n_fallbacks %}{{ c.badge("fallback", "info", r.n_fallbacks ~ " role call(s) ran on a fallback provider") }}{% endif %}
+        {% if r.error %}{{ c.badge(r.error | replace("_", " "), "neg", "error category") }}{% endif %}
+        {% if not (r.n_degraded or r.n_fallbacks or r.error) %}<span class="dim">-</span>{% endif %}
+      </td>
+      <td class="num" title="{{ r.started_at | stamp }} UTC">{{ r.started_at | age(now) }}</td>
+      <td class="num r">{{ r.duration }}</td>
+      <td class="num r">{{ r.n_decisions }}</td>
+    </tr>
+    {% endfor %}
+  {% endcall %}
+  <nav class="rn-pager" aria-label="Pages">
+    {% if prev_url %}<a class="btn" id="prev-page" href="{{ prev_url }}" rel="prev">Newer</a>{% else %}<span class="btn rn-off" aria-disabled="true">Newer</span>{% endif %}
+    <span class="num dim">{{ first }}-{{ last }} of {{ total }}</span>
+    {% if next_url %}<a class="btn" id="next-page" href="{{ next_url }}" rel="next">Older</a>{% else %}<span class="btn rn-off" aria-disabled="true">Older</span>{% endif %}
+  </nav>
+  {% elif filtered %}
+  {{ c.empty("No runs match these filters", "Clear the kind or status filter to see every run.") }}
+  {% else %}
+  {{ c.empty("No runs recorded", "Analyses, scans and daily runs appear here as they finish.") }}
+  {% endif %}
+{% endcall %}
+
+{% endblock %}
