@@ -86,7 +86,8 @@
       </ul>
       {% else %}<p class="dim rn-no-roles">No role map recorded for this decision.</p>{% endif %}
       <div class="td-actions">
-        <a class="btn" id="report-link" href="/decisions/{{ latest.id }}/report">Full report</a>
+        {% if report_ok %}<a class="btn" id="report-link" href="/decisions/{{ latest.id }}/report">Full report</a>
+        {% else %}<span class="dim" id="report-missing">report not saved</span>{% endif %}
         <a class="num" href="/runs/{{ latest.run_id }}">run #{{ latest.run_id }}</a>
         {{ rm.flags(latest.flags) }}
       </div>

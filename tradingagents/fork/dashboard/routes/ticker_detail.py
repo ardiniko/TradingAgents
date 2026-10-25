@@ -22,7 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from tradingagents.fork import store
 from tradingagents.fork.dashboard import prices
 from tradingagents.fork.dashboard.app import clip, render
-from tradingagents.fork.dashboard.routes import runs as runs_mod
+from tradingagents.fork.dashboard.routes import reports as reports_mod, runs as runs_mod
 from tradingagents.fork.store.models import RetailPayload, XPayload
 
 router = APIRouter()
@@ -204,7 +204,8 @@ def _detail_page(request: Request, conn: Any, symbol: str) -> HTMLResponse:
     return render(
         request, "ticker_detail.html", active="home", page_title=f"{symbol} detail", symbol=symbol,
         asset_class=next((d.asset_class for d in history if d.asset_class), None), known=bool(history),
-        latest=latest_view, price=_price_summary(result), price_state=_price_state(result),
+        latest=latest_view, report_ok=bool(latest and reports_mod.report_resolvable(request, latest)),
+        price=_price_summary(result), price_state=_price_state(result),
         bar_rows=_bar_rows(result), n_markers=len(_markers(history, result.bars)),
         x=x_view, x_scores=x_scores, retail=_latest_retail(conn, symbol), chips=chips,
         has_settlements=any(r["chips"] for r in rows), history_rows=rows,

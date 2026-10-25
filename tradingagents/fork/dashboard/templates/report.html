@@ -21,7 +21,12 @@
   <p class="report-back"><a href="/reports">All saved reports</a></p>
 </header>
 
-{% if not sections %}
+{% if not sections and missing is defined %}
+{% call c.card("Report", id="report-missing") %}
+  {{ c.empty("The report files are not available", missing.reason) }}
+  {% if missing.thesis %}<p class="td-thesis">{{ missing.thesis }}</p>{% endif %}
+{% endcall %}
+{% elif not sections %}
 {% call c.card("Report") %}
   {{ c.empty("No saved report for this decision" if report and report.decision_id else "This report folder is empty",
              "Analyses write their report to a folder under the results directory. Run the analysis again with report saving on, or open another report from the list.") }}

@@ -214,8 +214,8 @@ def test_fallback_to_ticker_logs_dir(env):
 def test_decision_without_any_report_is_an_empty_state(env):
     did = add_decision(env, "NVDA")
     r = env.client.get(f"/decisions/{did}/report")
-    assert r.status_code == 404
-    assert "No saved report" in r.text
+    assert r.status_code == 200    # T4.9: the decision exists, so not a 404
+    assert "not available" in r.text
 
 
 def test_unknown_decision_is_404(env):
@@ -228,7 +228,7 @@ def test_report_path_outside_results_is_ignored(env):
     (outside / "full_states_log_2026-10-26.json").write_text(json.dumps({"final_trade_decision": "LEAK"}))
     did = add_decision(env, "NVDA", report_path=str(outside))
     r = env.client.get(f"/decisions/{did}/report")
-    assert r.status_code == 404 and "LEAK" not in r.text
+    assert r.status_code == 200 and "LEAK" not in r.text and "not available" in r.text
 
 
 def test_corrupt_state_log_is_an_empty_state(env):
@@ -236,7 +236,8 @@ def test_corrupt_state_log_is_an_empty_state(env):
     run_dir.mkdir(parents=True)
     (run_dir / "full_states_log_2026-10-26.json").write_text("{not json")
     did = add_decision(env, "NVDA", report_path=str(run_dir))
-    assert env.client.get(f"/decisions/{did}/report").status_code == 404
+    r = env.client.get(f"/decisions/{did}/report")
+    assert r.status_code == 200 and "not available" in r.text
 
 
 def test_view_saved_report_directly(env):

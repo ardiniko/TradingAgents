@@ -257,7 +257,8 @@ def _run_settle(conn) -> bool:
         return False
 
 
-def _execute(opts: Options, plan: Plan, snap, wl: watchlist.Watchlist, runner: Callable[..., dict]) -> int:
+def _execute(opts: Options, plan: Plan, snap, wl: watchlist.Watchlist, runner: Callable[..., dict],
+             deadline_at: float | None = None) -> int:
     echo = typer.echo
     conn = store.connect()
     fork_version, upstream = _fork_versions()
@@ -268,7 +269,8 @@ def _execute(opts: Options, plan: Plan, snap, wl: watchlist.Watchlist, runner: C
     scan_state = "skipped"
     final = "failed"
     notes: dict = {}
-    deadline_at = time.monotonic() + max(opts.deadline_min, 0) * 60
+    if deadline_at is None:
+        deadline_at = time.monotonic() + max(opts.deadline_min, 0) * 60
 
     def write_digest(status: str) -> bool:
         try:
@@ -360,6 +362,9 @@ def run(opts: Options, *, now: datetime | None = None,
         runner: Callable[..., dict] | None = None) -> int:
     """The whole command; returns the process exit code (0 ok/degraded/closed, 1 failed, 3 locked)."""
     echo = typer.echo
+    # The budget starts here, before the health snapshot and the lock wait, so the whole run
+    # stays under the unit's TimeoutStartSec.
+    deadline_at = time.monotonic() + max(opts.deadline_min, 0) * 60
     profiles.profile_env(opts.profile)   # unknown profile: ValueError before anything else
     market = market_status(now)
     wl = watchlist.load()
@@ -400,7 +405,7 @@ def run(opts: Options, *, now: datetime | None = None,
                     return 0
             finally:
                 conn.close()
-            return _execute(opts, plan, snap, wl, runner or run_child)
+            return _execute(opts, plan, snap, wl, runner or run_child, deadline_at)
 
 
 @contextlib.contextmanager
