@@ -9,6 +9,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
 - Factory check may falsely skip (MISTAKES #24): verify directly with uv.
 
 ## Log (latest first)
+- 2026-10-25 09:36 T5.6 merged (+ main: settle CLI exits 2 on a future --as-of, verified) and T4.11 merged. Hold band 1d/5d/20d: equities 1.00/2.24/4.47%, crypto 3.00/6.71/13.42%. Integration line: 2572 passed, e2e 82, ruff clean, tree clean → v0.4.2. Waiting: T4.10, T5.7.
 - 2026-10-25 Phase 4 gate round 1: advisor FAIL (DECISIONS #53); no security hole found; jobs gated off by default, orphan/grace/starvation fixes, aligned-table CSP bug → T4.10 + T4.11 running alongside T5.6 + T5.7.
 - 2026-10-25 Phase 5 gate round 1: advisor FAIL (DECISIONS #52): settlement hindsight via trade_date entry, stale horizon closes, flat Hold band, accuracy attribution/pairing, shadow leaking into main views, recorder order. Real DB has 0 settlements; the timer release v0.4.0 has no settle code. → T5.6 + T5.7 running.
 - 2026-10-25 T4.9 + T5.5 merged on phase/5-scoring (now the single integration line; docs edited here from now on). At 0369a53: full 2513 passed / 1 skipped, e2e 81, ruff clean, tree clean. The report-view CSP violation could not be reproduced (the original HTML is already in a sandboxed iframe); regression tests were added. Phase 4 + Phase 5 advisor gates running → v0.4.1.
