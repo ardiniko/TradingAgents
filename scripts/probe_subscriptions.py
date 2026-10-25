@@ -13,16 +13,26 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 
 X_TOOLS = ("x_keyword_search", "x_semantic_search", "x_thread_fetch", "x_user_search")
-X_ALLOWLIST = "x_keyword_search,x_semantic_search,x_thread_fetch"
 # X search is a backend tool: it survives a denylist but is not selectable by --tools.
-X_DENYLIST = ("run_terminal_cmd,write,search_replace,Agent,web_search,web_fetch,"
-              "read_file,grep,list_dir,glob")
+# Every non-X tool from the measured 2026-10-25 grok listing, plus doc IDs/aliases.
+X_DENYLIST = (
+    "web_search", "open_page", "open_page_with_find", "run_terminal_command", "read_file",
+    "search_replace", "list_dir", "grep", "kill_command_or_subagent", "todo_write",
+    "get_command_or_subagent_output", "spawn_subagent", "scheduler_create", "scheduler_delete",
+    "scheduler_list", "monitor", "search_tool", "use_tool", "workflow", "enter_plan_mode",
+    "exit_plan_mode", "ask_user_question", "send_feedback", "web_fetch", "image_gen",
+    "image_edit", "image_to_video", "reference_to_video", "write",
+    "run_terminal_cmd", "Shell", "Agent", "glob",
+)
+X_DENYLIST_ARG = ",".join(X_DENYLIST)
 CLAUDE_SYSTEM = "You are a terse probe. Answer in at most ten words."
 SCHEMA = json.dumps(
     {
@@ -59,12 +69,9 @@ def plan() -> list[dict]:
         {"name": "grok-no-tools",
          "argv": ["grok", "-p", PLAIN_PROMPT, "--output-format", "json", "--tools", ""],
          "stdin": None},
-        {"name": "grok-x-allowlist",
-         "argv": ["grok", "-p", X_PROMPT, "--output-format", "json", "--tools", X_ALLOWLIST],
-         "stdin": None},
         {"name": "grok-x-denylist-stream",
          "argv": ["grok", "-p", X_PROMPT, "--output-format", "streaming-json",
-                  "--disallowed-tools", X_DENYLIST, "--max-turns", "6"],
+                  "--disallowed-tools", X_DENYLIST_ARG, "--max-turns", "6"],
          "stdin": None},
         {"name": "chatgpt-provider", "argv": ["<tradingagents.llm_clients chatgpt provider>"],
          "stdin": PLAIN_PROMPT},
@@ -183,18 +190,41 @@ def parse_grok_stream(raw: str) -> dict:
 
 # --- live runs ------------------------------------------------------------------------
 
+class ProbeAbort(RuntimeError):
+    """A CLI said a tool name is unknown: its flags are wrong, so stop making calls."""
+
+
+def classify_error(stderr: str) -> str:
+    """Coarse category from keywords only; the stderr text itself is never kept."""
+    low = (stderr or "").lower()
+    if any(k in low for k in ("unauthorized", "401", "403", "login", "log in", "sign in",
+                              "credential", "authenticat", "api key", "forbidden")):
+        return "auth"
+    if any(k in low for k in ("rate limit", "rate_limit", "429", "too many requests", "quota")):
+        return "rate_limit"
+    if any(k in low for k in ("timed out", "timeout")):
+        return "timeout"
+    return "other"
+
+
 def run_cli(call: dict, cwd: str, timeout: int = 300) -> dict:
     started = time.monotonic()
     try:
         proc = subprocess.run(call["argv"], input=call["stdin"], capture_output=True, text=True,
                               cwd=cwd, timeout=timeout, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return {"name": call["name"], "ok": False, "wall_ms": int((time.monotonic() - started) * 1000),
-                "error": type(exc).__name__}
+    except subprocess.TimeoutExpired:
+        return {"name": call["name"], "ok": False, "category": "timeout",
+                "wall_ms": int((time.monotonic() - started) * 1000), "error": "timeout"}
+    except OSError:
+        return {"name": call["name"], "ok": False, "category": "other",
+                "wall_ms": int((time.monotonic() - started) * 1000), "error": "other"}
+    if "names no tool" in (proc.stderr or "").lower():
+        raise ProbeAbort(f"{call['name']}: CLI reports a tool name it does not know")
     wall = int((time.monotonic() - started) * 1000)
     result = {"name": call["name"], "wall_ms": wall, "rc": proc.returncode, "ok": proc.returncode == 0}
     if proc.returncode != 0:
-        result["error"] = proc.stderr.strip()[:200]
+        category = classify_error(proc.stderr)
+        result.update(category=category, error=f"rc {proc.returncode}, {category}")
         return result
     try:
         if call["argv"][0] == "claude":
@@ -235,14 +265,12 @@ def run_chatgpt(model: str | None) -> dict:
 def render(results: list[dict], plan_calls: list[dict], date: str) -> str:
     by_name = {r["name"]: r for r in results}
     ran_deny = by_name.get("grok-x-denylist-stream", {}).get("parsed", {}).get("x_tools_ran")
-    ran_allow = by_name.get("grok-x-allowlist", {}).get("parsed", {}).get("x_tools_ran")
     lines = [
         f"# Subscription probe {date}", "",
         "## Working grok flags for the X fetch", "",
-        f"- `--tools {X_ALLOWLIST}` (allowlist by x_* names): "
-        f"{'X tools ran' if ran_allow else 'DOES NOT WORK, the model reports no X tools'}. "
-        "`--tools XSearch` also fails (warns it names no tool, so every tool stays on).",
-        f"- `--disallowed-tools {X_DENYLIST}` with `--output-format streaming-json`: "
+        "- Allowlist by x_* names (`--tools x_keyword_search,...`) and `--tools XSearch` do not "
+        "work (see the 2026-10-25 probe; not rerun).",
+        f"- `--disallowed-tools {X_DENYLIST_ARG}` with `--output-format streaming-json`: "
         f"{'WORKS, X search ran' if ran_deny else 'X search did NOT run'}. "
         "X search is a backend tool that a denylist leaves on; shell, file, web and agent "
         "tools are removed (rule 14).",
@@ -284,24 +312,35 @@ def render(results: list[dict], plan_calls: list[dict], date: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, out_dir: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--live", action="store_true", help="make the real calls")
     parser.add_argument("--chatgpt-model", default=None)
+    parser.add_argument("--suffix", default=None, help="write <date>-NAME.md instead of refusing")
     args = parser.parse_args(argv)
+    if args.suffix is not None and not re.fullmatch(r"[A-Za-z0-9_-]+", args.suffix):
+        parser.error("--suffix may contain only letters, digits, '_' and '-'")
     calls = plan()
     if not args.live:
         for call in calls:
             print(f"{call['name']}: {json.dumps(call['argv'])}")
         print("(dry run: pass --live to execute; <= 6 calls)")
         return 0
-    results = []
-    with tempfile.TemporaryDirectory() as cwd:
-        for call in calls:
-            results.append(run_chatgpt(args.chatgpt_model) if call["name"] == "chatgpt-provider"
-                           else run_cli(call, cwd))
     date = dt.date.today().isoformat()
-    out = Path(__file__).resolve().parent.parent / "docs" / "probes" / f"{date}.md"
+    out_dir = out_dir or Path(__file__).resolve().parent.parent / "docs" / "probes"
+    out = out_dir / (f"{date}-{args.suffix}.md" if args.suffix else f"{date}.md")
+    if out.exists():
+        print(f"refusing to overwrite {out}: it already exists (use --suffix NAME)", file=sys.stderr)
+        return 2
+    results = []
+    try:
+        with tempfile.TemporaryDirectory() as cwd:
+            for call in calls:
+                results.append(run_chatgpt(args.chatgpt_model) if call["name"] == "chatgpt-provider"
+                               else run_cli(call, cwd))
+    except ProbeAbort as exc:
+        print(f"probe aborted, nothing written: {exc}", file=sys.stderr)
+        return 3
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(results, calls, date))
     print(f"wrote {out}")
