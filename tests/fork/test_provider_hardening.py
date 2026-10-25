@@ -221,6 +221,7 @@ def test_grok_child_env_disables_foreign_config_keeps_login(monkeypatch):
     env = seen[0]
     for name, value in SWITCHES.items():
         assert env[name] == value
-    assert env["GROK_HOME"] == "/tmp/grok-home"  # auth.json stays reachable
+    # T2.10: GROK_HOME is a fresh per-run dir (auth.json symlink only), not the real one
+    assert env["GROK_HOME"] != "/tmp/grok-home" and env["GROK_HOME"] == env["HOME"] + "/.grok"
     assert "XAI_API_KEY" not in env
     assert "HOME" in env and "PATH" in env
