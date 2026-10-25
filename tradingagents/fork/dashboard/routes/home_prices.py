@@ -41,7 +41,8 @@ def home_price(request: Request, symbol: str) -> HTMLResponse:
         result = prices.ohlcv(name, today - timedelta(days=DAYS * 2 + 10), today,
                               cache_dir=prices.default_cache_dir(home), now=now, allow_fetch=True)
         closes = [b["close"] for b in result.bars][-DAYS:]
-        view = price_view(closes, result.error or "unavailable")
+        # stale bars + error keep the old values with data-error; never a refresh trigger (no loop)
+        view = price_view(closes, result.error or (None if len(closes) >= 2 else "unavailable"))
     except Exception as exc:   # never a 500: the card just says "no prices"
         logger.warning("home price fragment for %s failed: %s", name, type(exc).__name__)
         view = price_view([], "unavailable")

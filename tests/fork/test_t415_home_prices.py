@@ -26,9 +26,12 @@ def _bars(n=45, base=100.0):
              "low": base + i, "close": base + i, "volume": 1} for i in range(n)]
 
 
-def _seed(home, symbol):
-    start = NOW.date() - timedelta(days=60)
-    prices.write_cache(prices.default_cache_dir(home), symbol, _bars(), start, NOW.date(), fetched_at=NOW)
+def _seed(home, symbol, *, stale=False):
+    # covers the sparkline window (today-70d .. today); stale = fetched on an earlier day
+    start = NOW.date() - timedelta(days=90)
+    fetched = NOW - timedelta(days=2) if stale else NOW
+    prices.write_cache(prices.default_cache_dir(home), symbol, _bars(), start, fetched.date(),
+                       fetched_at=fetched)
 
 
 def _tile(body, symbol):
@@ -102,3 +105,44 @@ def test_fragment_inherits_host_and_cross_site_protection(env):
     r = client.get("/fragments/home-price/AAPL",
                    headers={"sec-fetch-site": "cross-site", "sec-fetch-mode": "cors"})
     assert r.status_code == 403
+
+
+def test_fresh_cache_has_no_lazy_element(env):
+    client, home = env
+    _seed(home, "NVDA")
+    assert "hx-get" not in _tile(client.get("/").text, "NVDA")
+
+
+def test_stale_cache_renders_old_values_plus_lazy_refresh(env):
+    client, home = env
+    _seed(home, "NVDA", stale=True)
+    tile = _tile(client.get("/").text, "NVDA")
+    assert "<polyline" in tile and "tile-close" in tile and "no prices" not in tile
+    assert 'hx-get="/fragments/home-price/NVDA"' in tile
+    assert 'hx-trigger="load"' in tile and 'hx-swap="outerHTML"' in tile
+
+
+def test_fragment_failed_refetch_keeps_stale_values_with_error(env, monkeypatch):
+    client, home = env
+    _seed(home, "NVDA", stale=True)
+
+    def boom(*a):
+        raise ConnectionError("down")
+
+    monkeypatch.setattr(prices, "fetch_bars", boom)
+    r = client.get("/fragments/home-price/NVDA")
+    assert r.status_code == 200
+    assert "tile-close" in r.text and "no prices" not in r.text and 'data-error="network"' in r.text
+
+
+def test_fragment_response_never_retriggers(env, monkeypatch):
+    client, home = env
+    _seed(home, "NVDA", stale=True)
+    monkeypatch.setattr(prices, "fetch_bars", lambda s, a, b: _bars())
+    ok = client.get("/fragments/home-price/NVDA").text
+    monkeypatch.setattr(prices, "fetch_bars", lambda *a: (_ for _ in ()).throw(ConnectionError()))
+    _seed(home, "NVDA", stale=True)
+    failed = client.get("/fragments/home-price/NVDA").text
+    cold = client.get("/fragments/home-price/AAPL").text
+    for text in (ok, failed, cold):
+        assert "hx-trigger" not in text and "hx-get" not in text

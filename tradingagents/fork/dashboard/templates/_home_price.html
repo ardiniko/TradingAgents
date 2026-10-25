@@ -3,7 +3,7 @@
 {% import "_components.html" as c %}
 
 {% macro block(symbol, v) -%}
-<a class="tile-chart" href="/tickers/{{ symbol | urlencode }}/detail" aria-label="{{ symbol }} price chart and detail"{% if v.error %} data-error="{{ v.error }}"{% endif %}>
+<a class="tile-chart" href="/tickers/{{ symbol | urlencode }}/detail" aria-label="{{ symbol }} price chart and detail"{% if v.error %} data-error="{{ v.error }}"{% endif %}{% if v.refresh %} hx-get="/fragments/home-price/{{ symbol | urlencode }}" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
   {{ c.sparkline(v.spark, slot=symbol, label=symbol ~ " 30-session close") }}
   <span class="tile-quote num">
     {% if v.last is not none %}

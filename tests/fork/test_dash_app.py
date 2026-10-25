@@ -338,16 +338,17 @@ def test_home_sparklines_come_from_the_price_cache(seeded, client, monkeypatch):
 
     calls = []
 
-    def fake(symbol, n=30, **kw):
-        calls.append((symbol, n, kw))
-        return [100.0, 101.0, 103.02] if symbol == "NVDA" else []
+    def fake(symbol, start, end, **kw):
+        calls.append((symbol, start, end, kw))
+        bars = tuple({"time": f"2026-10-2{i}", "close": c} for i, c in enumerate([100.0, 101.0, 103.02]))
+        return prices.PriceResult(symbol, bars if symbol == "NVDA" else ())
 
-    monkeypatch.setattr(prices, "sparkline_points", fake)
+    monkeypatch.setattr(prices, "ohlcv", fake)
     body = client.get("/").text
     _, home = seeded
     assert {c[0] for c in calls} == {"NVDA", "AAPL", "BTC-USD", "MSFT"}
-    assert all(c[1] == 30 and c[2]["allow_fetch"] is False and c[2]["now"] == NOW
-               and c[2]["cache_dir"] == prices.default_cache_dir(home) for c in calls)
+    assert all(c[3]["allow_fetch"] is False and c[3]["now"] == NOW
+               and c[3]["cache_dir"] == prices.default_cache_dir(home) for c in calls)
     nvda = body.split('data-symbol="NVDA"')[1].split("</li>")[0]
     assert "<polyline" in nvda and "103.02" in nvda and "+2.00%" in nvda
     assert 'href="/tickers/NVDA/detail"' in nvda and 'href="/tickers/NVDA"' in nvda
