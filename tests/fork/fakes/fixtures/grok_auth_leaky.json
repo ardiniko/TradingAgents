@@ -1,0 +1,1 @@
+{"_unmeasured": true, "_fake": {"exit_code": 1, "stdout": false, "stderr": "Error: not logged in as leaky.person@example.com (token xai-SECRETTOKEN123456). Run `grok login`."}}

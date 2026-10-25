@@ -23,7 +23,14 @@ def main(cli):
     log = os.environ.get("FAKE_CLI_LOG")
     if log:
         with open(log, "a") as fh:
-            fh.write(json.dumps({"cli": cli, "argv": argv, "stdin": stdin}) + "\n")
+            entry = {"cli": cli, "argv": argv, "stdin": stdin}
+            if "--prompt-file" in argv:  # what the real CLI would read, captured at call time
+                entry["cwd"] = os.getcwd()
+                try:
+                    entry["prompt_file"] = Path(argv[argv.index("--prompt-file") + 1]).read_text()
+                except (OSError, IndexError):
+                    entry["prompt_file"] = None
+            fh.write(json.dumps(entry) + "\n")
     if "--version" in argv:
         print(f"{cli} (fake) 0.0.0")
         return 0

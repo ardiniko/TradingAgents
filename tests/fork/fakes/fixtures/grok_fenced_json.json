@@ -1,0 +1,1 @@
+{"_unmeasured": true, "text": "Here you go:\n```json\n{\"rating\": \"Hold\", \"summary\": \"fenced\"}\n```", "stopReason": "end_turn", "usage": {"input_tokens": 3, "output_tokens": 4, "reasoning_tokens": 0, "total_tokens": 7, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}
