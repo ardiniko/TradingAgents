@@ -1,6 +1,7 @@
 """Fork CLI commands, registered on the main Typer app by ``register(app)``."""
 
 import json
+from enum import StrEnum
 from typing import Annotated
 
 import typer
@@ -49,6 +50,36 @@ def scan(
     raise typer.Exit(code=0 if result["rows"] else 1)
 
 
+class Profile(StrEnum):
+    lean = "lean"
+    full = "full"
+
+
+class Trigger(StrEnum):
+    timer = "timer"
+    cli = "cli"
+
+
+def daily(
+    force: Annotated[bool, typer.Option("--force", help="Run on weekends and NYSE holidays too")] = False,
+    profile: Annotated[Profile, typer.Option("--profile", help="lean (default) or full depth")] = Profile.lean,
+    no_scan: Annotated[bool, typer.Option("--no-scan", help="Skip the trending scan")] = False,
+    analyze_top: Annotated[
+        int, typer.Option("--analyze-top", min=0, help="Also analyse the top K scan symbols not on the watchlist")
+    ] = 0,
+    trigger: Annotated[Trigger, typer.Option("--trigger", help="Who started it (the systemd unit passes timer)")]
+    = Trigger.cli,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Print the plan and run nothing")] = False,
+):
+    """Run the watchlist: health check, scan, one analysis per ticker, then a digest."""
+    from tradingagents.fork import daily as runner
+
+    code = runner.run(runner.Options(force=force, profile=profile.value, no_scan=no_scan,
+                                     analyze_top=analyze_top, trigger=trigger.value, dry_run=dry_run))
+    raise typer.Exit(code=code)
+
+
 def register(app: typer.Typer) -> None:
     app.command()(doctor)
     app.command()(scan)
+    app.command()(daily)

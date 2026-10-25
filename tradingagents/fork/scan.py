@@ -31,10 +31,10 @@ import logging
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
-import tomllib
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -43,7 +43,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError, field_validator
 
 from tradingagents.dataflows.symbols import crypto_base
-from tradingagents.fork import asset_class
+from tradingagents.fork import asset_class, profiles, watchlist
 from tradingagents.fork.doctor import TESTED_GROK_VERSION
 from tradingagents.fork.paths import fork_home
 from tradingagents.fork.providers.grok_build import isolate_env
@@ -418,32 +418,8 @@ def write_scan(scan: dict, home: Path | None = None) -> tuple[Path, Path]:
 # --- watchlist, analyses -----------------------------------------------------------------------
 
 def read_watchlist(home: Path | None = None) -> set[str]:
-    """Symbols in ``<fork home>/watchlist.toml``; missing or unreadable means empty."""
-    path = (home or fork_home()) / "watchlist.toml"
-    try:
-        data = tomllib.loads(path.read_text("utf-8"))
-    except (OSError, ValueError):
-        return set()
-    found: set[str] = set()
-
-    def add(item: object) -> None:
-        if isinstance(item, str):
-            found.add(item.strip().upper())
-        elif isinstance(item, dict):
-            for key in ("symbol", "ticker"):
-                if isinstance(item.get(key), str):
-                    found.add(item[key].strip().upper())
-
-    for key in ("tickers", "symbols", "watchlist", "ticker", "symbol"):
-        value = data.get(key)
-        if isinstance(value, list):
-            for item in value:
-                add(item)
-        elif isinstance(value, dict):
-            found.update(str(k).strip().upper() for k in value)
-        else:
-            add(value)
-    return found
+    """Symbols in ``<fork home>/watchlist.toml`` as a set (the reader lives in ``watchlist``)."""
+    return set(watchlist.read_symbols(home))
 
 
 def analysts_for(symbol: str) -> str:
@@ -458,19 +434,54 @@ def analysis_argv(symbol: str, day: str, analysts: str) -> list[str]:
     ]
 
 
-def run_analysis_subprocess(symbol: str, day: str, analysts: str) -> dict:
-    started = time.monotonic()
+REPO_ROOT = Path(__file__).resolve().parents[2]   # `python -m cli.main` resolves `cli` from the cwd
+KILL_GRACE = 10
+
+
+def kill_group(proc: subprocess.Popen, grace: float = KILL_GRACE) -> None:
+    """SIGTERM the child's whole process group, SIGKILL it after ``grace`` seconds."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(proc.pid, signal.SIGTERM)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        proc.wait(timeout=grace)
+    # the leader may be gone while a grandchild ignores SIGTERM: always follow with SIGKILL
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(proc.pid, signal.SIGKILL)
+    proc.wait()
+
+
+def run_group(argv: list[str], *, env: dict[str, str], timeout: float, stdout: Any = None,
+              grace: float = KILL_GRACE) -> tuple[str, int | None]:
+    """Run ``argv`` in its own session (stdin closed, cwd = repo root); on timeout kill the group.
+
+    Returns (``ok`` | ``failed`` | ``timeout``, returncode). ``stdout`` is a file object for
+    the combined output, else it is discarded.
+    """
+    sink = subprocess.DEVNULL if stdout is None else stdout
     try:
-        done = subprocess.run(
-            analysis_argv(symbol, day, analysts), stdin=subprocess.DEVNULL,
-            capture_output=True, text=True, timeout=ANALYSIS_TIMEOUT,
-        )
-        status = "ok" if done.returncode == 0 else "failed"
-        rc = done.returncode
-    except subprocess.TimeoutExpired:
-        status, rc = "timeout", None
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=sink,
+                                stderr=subprocess.STDOUT if stdout is not None else subprocess.DEVNULL,
+                                env=env, cwd=REPO_ROOT, start_new_session=True)
     except OSError:
-        status, rc = "failed", None
+        return "failed", None
+    try:
+        rc = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_group(proc, grace)
+        return "timeout", None
+    except BaseException:
+        kill_group(proc, grace)
+        raise
+    return ("ok" if rc == 0 else "failed"), rc
+
+
+def run_analysis_subprocess(symbol: str, day: str, analysts: str, *,
+                            env: dict[str, str] | None = None) -> dict:
+    """One analysis child. ``env`` defaults to the unattended child env (scrubbed, no update
+    check, English output); a parent run's ``TRADINGAGENTS_RUN_ID`` in our env is passed on."""
+    started = time.monotonic()
+    status, rc = run_group(analysis_argv(symbol, day, analysts), env=profiles.child_env() if env is None else env,
+                           timeout=ANALYSIS_TIMEOUT)
     return {"symbol": symbol, "status": status, "returncode": rc,
             "wall_ms": int((time.monotonic() - started) * 1000)}
 
