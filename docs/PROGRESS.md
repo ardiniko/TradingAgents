@@ -2,10 +2,11 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.6 + T1.8 (parallel), then T1.7 live smoke, then gate · Blockers: none.
+- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.9 (CLI usage hook), then T1.7 live smoke, then gate · Blockers: none.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T1.6 merged: RoleLLM facade per role (fallback only on rate-limit/auth; tool slots never CLI), usage recorder writes fork_usage.json after propagate, the registry's claude_code goes through claude_args (isolated + scrubbed), role-map digest in the checkpoint signature (fork on only). trading_graph.py +6/-1. The builder adjusted 2 tests in test_roles.py to the new facade semantics. grok_build.create_client returns the model, not a client; roles._build accepts both. Full 1584 passed + e2e 5 passed → v0.1.7. Added T1.9: the CLI path (stream_run) doesn't write fork_usage.json yet.
 - 2026-10-25 T1.8 merged: grok child env drops XAI_API_KEY; claude child env drops ANTHROPIC_API_KEY/AUTH_TOKEN/BASE_URL (keeps OAUTH_TOKEN, CONFIG_DIR). doctor probes use the scrubbed env and warn `api_key_in_environment` (names only). The upstream chatgpt provider ignores OPENAI_API_KEY (uses its OAuth credential). doctor --live uses gpt-6-luna. Full 1572 passed + e2e green → v0.1.6. Residual: plain ChatClaudeCode (env=None) still inherits the env if anything bypasses claude_args; T1.6 routes the registry through claude_args.
 - 2026-10-25 T1.5 merged: `tradingagents doctor` (+--json, --live). It found grok in API-key mode because empty API-key lines in .env reached the environment. Those lines are now commented, and doctor shows chatgpt/claude/grok all OK, Grok expiry ≈2026-11-01. Added T1.8 (subscription-only env guard), MISTAKES #21. Full + e2e green → v0.1.5.
 - 2026-10-25 T1.4 merged: ChatGrokBuild via `grok --prompt-file … --output-format json --tools ""` (`-p` cannot combine with --prompt-file), typed errors, 6-key usage on AIMessage. Live: ~3.2–3.9s, ~18–19k tokens per call; --system-prompt-override saves only ~6%, so it's off. Full + e2e green → v0.1.4.

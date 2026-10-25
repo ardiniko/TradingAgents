@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 35% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 38% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -83,7 +83,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
     - the estimated Grok expiry = `~/.grok/auth.json` mtime + 7 days, using `os.stat` only. The file is never opened (MISTAKES #4).
   - Accept: `doctor` exits 0 when all are OK, else 1. A test asserts the output contains no token-like strings.
   - Accept: `--json` gives machine output for the dashboard. `--live` makes one cheap call per provider.
-- [~] T1.6 Fallback chain + per-role usage accounting · slice E · owns: tradingagents/fork/fallback.py, tradingagents/fork/usage.py, tradingagents/fork/roles.py, tradingagents/fork/providers/registry.py, tradingagents/graph/trading_graph.py (small hooks), tests/fork/test_fallback.py, tests/fork/test_usage.py, tests/e2e/test_role_map_e2e.py · deps: T1.2, T1.3, T1.4 · ETA 1h30 · attempts 0
+- [x] T1.6 Fallback chain + per-role usage accounting · slice E · owns: tradingagents/fork/fallback.py, tradingagents/fork/usage.py, tradingagents/fork/roles.py, tradingagents/fork/providers/registry.py, tradingagents/graph/trading_graph.py (small hooks), tests/fork/test_fallback.py, tests/fork/test_usage.py, tests/e2e/test_role_map_e2e.py · deps: T1.2, T1.3, T1.4 · ETA 1h30 · attempts 0
   - Accept: the registry's `claude_code` entry builds the fork client (`fork.providers.claude_args.create_client`, lazy import) rather than the plain PR client, so every fork Claude call gets the isolation flags and typed errors (T1.3 follow-up).
   - Accept: the checkpoint run signature includes the resolved fork role map, even when the fork is enabled only by `TRADINGAGENTS_FORK=1`, so a resume never mixes role maps (T1.2 follow-up).
   - Accept: a role wrapper retries along its fallback chain on `ProviderRateLimited`/`ProviderAuthError`. It only falls back to providers capable of that role, and logs `fallback_from`.
@@ -94,7 +94,9 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: `doctor` runs its claude/grok probes with the same scrubbed env, so it reports the subscription state the app will actually use. It also warns `api_key_in_environment` (without the value) when any of those vars is set in the parent env, at any value.
   - Accept: `doctor --live` uses the chatgpt quick model from the default role map (`gpt-6-luna`, DECISIONS #37) instead of the unverified `gpt-5-mini`.
   - Accept: the full suite + e2e stay green.
-- [ ] T1.7 Live smoke: one real analysis on the three subscriptions · slice F · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.3, T1.4, T1.5, T1.6, T1.8 · ETA 30m · attempts 0
+- [~] T1.9 Fork usage on the CLI path (stream_run) · slice G · owns: cli/run.py (one small hook), tradingagents/graph/trading_graph.py (only if the hook belongs there), tests/fork/test_cli_usage.py · deps: T1.6 · ETA 30m · attempts 0
+  - Accept: a CLI run (`tradingagents --ticker … --date … --save --no-show --analysts …`, which goes through `stream_run`, not `propagate`) with the fork on writes `<results>/<ticker>/<date>/fork_usage.json`, same content shape as the propagate path. With the fork off, no file is written and CLI behaviour is unchanged (existing CLI tests green). Tested offline with the e2e fakes.
+- [ ] T1.7 Live smoke: one real analysis on the three subscriptions · slice F · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.3, T1.4, T1.5, T1.6, T1.8, T1.9 · ETA 30m · attempts 0
   - Accept: `uv run pytest -m integration tests/integration/test_live_smoke.py` runs one US ticker for the last trading day with the default role map. It records wall time, calls per provider and Claude tokens to `docs/probes/<date>-smoke.md`.
   - Accept: the doctor `--live` check runs first. If a login is missing, the test is skipped and the item is marked `[?]` for the owner.
 
