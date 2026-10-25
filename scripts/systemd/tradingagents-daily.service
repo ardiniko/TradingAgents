@@ -7,7 +7,7 @@ WorkingDirectory=@REPO@
 # The app loads the repo's .env itself; no secrets and no API-key variables belong here.
 Environment=TRADINGAGENTS_NO_UPDATE_CHECK=1
 Environment=PATH=@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=@UV@ run --project @REPO@ tradingagents daily
+ExecStart=@UV@ run --project @REPO@ tradingagents daily --trigger timer
 TimeoutStartSec=4h
 Nice=5
 StandardOutput=journal

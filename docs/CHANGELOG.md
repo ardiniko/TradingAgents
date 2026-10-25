@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T3.5 tradingagents daily + watchlist + digest + lean profile (v0.2.15)
 - T2.9 Gate-2 fix: complete usage accounting (X fetch + structured retries) + report_note hardening (v0.2.14)
 - T4.1 Dashboard skeleton + dark terminal design system + pytest-playwright (v0.2.13, on phase/4-dashboard)
 - T3.2 Record every analysis into the decision DB (v0.2.12)

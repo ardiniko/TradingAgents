@@ -70,7 +70,7 @@ def test_service_template():
     s = _parse(path)["Service"]
     assert s["Type"] == "oneshot"
     assert s["WorkingDirectory"] == "@REPO@"
-    assert s["ExecStart"] == "@UV@ run --project @REPO@ tradingagents daily"
+    assert s["ExecStart"] == "@UV@ run --project @REPO@ tradingagents daily --trigger timer"
     assert s["TimeoutStartSec"] == "4h"
     assert s["Nice"] == "5"
     assert s["StandardOutput"] == "journal"
@@ -95,7 +95,7 @@ def test_dry_run_renders_without_touching_systemd(env):
     r = _run(e, "--dry-run")
     assert r.returncode == 0, r.stderr
     assert f"WorkingDirectory={ROOT}" in r.stdout
-    assert f"ExecStart={tmp / 'bin' / 'uv'} run --project {ROOT} tradingagents daily" in r.stdout
+    assert f"ExecStart={tmp / 'bin' / 'uv'} run --project {ROOT} tradingagents daily --trigger timer" in r.stdout
     assert f"{tmp / 'home'}/.local/bin" in r.stdout
     assert "@REPO@" not in r.stdout and "@UV@" not in r.stdout and "@HOME@" not in r.stdout
     assert SCHEDULE in r.stdout

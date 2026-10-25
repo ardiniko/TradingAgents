@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 63% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 70% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -191,7 +191,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
   - Accept: the timer has `OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York` and `Persistent=true`. The service runs `uv run --project <repo> tradingagents daily` with `TRADINGAGENTS_NO_UPDATE_CHECK=1`.
   - Accept: `systemd-analyze calendar` validates the schedule (the test skips if it is unavailable).
   - Accept: the installer is idempotent, supports `--uninstall` and prints the next trigger. Tests never enable the units.
-- [~] T3.5 Watchlist + `tradingagents daily` + digest + lean profile · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/profiles.py, tradingagents/fork/cli.py, tradingagents/fork/scan.py (watchlist reader → watchlist.py; analyze-top env), examples/watchlist.example.toml, tests/fork/test_daily.py, tests/fork/test_digest.py, tests/fork/test_profiles.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0 · (deps already added to pyproject by main: exchange-calendars)
+- [x] T3.5 Watchlist + `tradingagents daily` + digest + lean profile · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/profiles.py, tradingagents/fork/cli.py, tradingagents/fork/scan.py (watchlist reader → watchlist.py; analyze-top env), examples/watchlist.example.toml, tests/fork/test_daily.py, tests/fork/test_digest.py, tests/fork/test_profiles.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0 · (deps already added to pyproject by main: exchange-calendars)
   - Accept: `profiles.py`: `lean` (debate rounds 1, risk rounds 1, max tool rounds 8) is the default for daily, and `full` = upstream defaults, expressed as the env overrides the CLI child gets. Same-day prefetched data is reused: the X cache is per (symbol, date), and upstream's data cache dir is shared.
   - Accept: daily creates a parent `runs` row (kind=daily, trigger=timer|cli) and passes `TRADINGAGENTS_RUN_ID` + `TRADINGAGENTS_RUN_TRIGGER` to every analysis child, so the recorder attaches (T3.2). It also stores the scan and digest rows, takes `health.snapshot()` BEFORE taking the run lock (T3.3 note), and records per-ticker outcomes.
   - Accept: reads `<fork home>/watchlist.toml` (warns above 10 symbols). Weekends and NYSE holidays → "market closed", exit 0 (`exchange_calendars`; test 2026-11-26).
