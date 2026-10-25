@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Mapping
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -49,6 +50,15 @@ _RATE = re.compile(r"rate.?limit|\b429\b|too many requests|quota|usage limit", r
 _AUTH = re.compile(
     r"not logged in|log ?in|unauthori[sz]ed|\b401\b|\b403\b|expired|authenticat|credential", re.I
 )
+
+
+# Even an EMPTY XAI_API_KEY switches grok from the grok.com subscription to API-key mode.
+API_VARS = ("XAI_API_KEY",)
+
+
+def scrub_env(env: Mapping[str, str]) -> dict[str, str]:
+    """A copy of ``env`` without API-billing vars (HOME, PATH, GROK_HOME kept). Never logged."""
+    return {k: v for k, v in env.items() if k not in API_VARS}
 
 
 def _text(content: Any) -> str:
@@ -174,6 +184,7 @@ class ChatGrokBuild(BaseChatModel):
                     timeout=self.timeout,
                     cwd=cwd,
                     stdin=subprocess.DEVNULL,
+                    env=scrub_env(os.environ),
                 )
             except subprocess.TimeoutExpired:
                 raise ProviderError("timeout") from None

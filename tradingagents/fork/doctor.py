@@ -21,6 +21,9 @@ GROK_LOGIN_DAYS = 7
 PROBE_TIMEOUT = 20
 LIVE_TIMEOUT = 90
 LIVE_PROMPT = "Reply with the single word OK."
+# OPENAI_API_KEY: warn only; the chatgpt provider passes its own OAuth token explicitly.
+WATCHED_VARS = ("XAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+                "ANTHROPIC_BASE_URL", "OPENAI_API_KEY")
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
 
 # runner(argv, timeout) -> (returncode, stdout, stderr)
@@ -37,13 +40,40 @@ class Status:
     live: str | None = None   # "ok" | "failed" | "skipped: <note>" | None (not requested)
 
 
-def default_runner(argv: Sequence[str], timeout: float) -> tuple[int, str, str]:
+def scrubbed_env(kind: str, environ: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The child env the app itself uses for ``kind`` ("claude" | "grok"): API-billing vars removed."""
+    environ = os.environ if environ is None else environ
+    if kind == "claude":
+        from tradingagents.fork.providers import claude_args
+
+        return claude_args.scrub_env(environ)
+    if kind == "grok":
+        from tradingagents.fork.providers import grok_build
+
+        return grok_build.scrub_env(environ)
+    raise ValueError(kind)
+
+
+def default_runner(argv: Sequence[str], timeout: float,
+                   env: Mapping[str, str] | None = None) -> tuple[int, str, str]:
     try:
         done = subprocess.run(list(argv), capture_output=True, text=True, timeout=timeout,
-                              stdin=subprocess.DEVNULL, check=False)
+                              stdin=subprocess.DEVNULL, check=False,
+                              env=None if env is None else dict(env))
     except subprocess.TimeoutExpired:
         return 124, "", ""
     return done.returncode, done.stdout, done.stderr
+
+
+def env_runner(kind: str) -> Runner:
+    """A runner whose child gets ``scrubbed_env(kind)`` (computed per call)."""
+    return lambda argv, timeout: default_runner(argv, timeout, scrubbed_env(kind))
+
+
+def api_key_warnings(environ: Mapping[str, str]) -> list[dict]:
+    """Names (never values) of API-billing vars present in the parent env at any value."""
+    names = [n for n in WATCHED_VARS if n in environ]
+    return [{"category": "api_key_in_environment", "names": names}] if names else []
 
 
 def _version(runner: Runner, path: str) -> str | None:
@@ -62,10 +92,11 @@ def _missing(which: Callable[[str], str | None], name: str) -> tuple[str | None,
     return None, Status(error_category="cli_missing")
 
 
-def probe_claude(runner: Runner = default_runner, which: Callable[[str], str | None] = shutil.which) -> Status:
+def probe_claude(runner: Runner | None = None, which: Callable[[str], str | None] = shutil.which) -> Status:
     path, missing = _missing(which, "claude")
     if missing:
         return missing
+    runner = runner or env_runner("claude")
     status = Status(cli_path=path, version=_version(runner, path))
     try:
         rc, out, _ = runner([path, "auth", "status", "--json"], PROBE_TIMEOUT)
@@ -102,12 +133,13 @@ def grok_expiry(auth_path: Path, stat: Callable = os.stat) -> str | None:
     return (datetime.fromtimestamp(mtime, UTC) + timedelta(days=GROK_LOGIN_DAYS)).isoformat(timespec="seconds")
 
 
-def probe_grok(runner: Runner = default_runner, which: Callable[[str], str | None] = shutil.which,
+def probe_grok(runner: Runner | None = None, which: Callable[[str], str | None] = shutil.which,
                environ: Mapping[str, str] = os.environ, stat: Callable = os.stat,
                now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> Status:
     path, missing = _missing(which, "grok")
     if missing:
         return missing
+    runner = runner or env_runner("grok")
     status = Status(cli_path=path, version=_version(runner, path))
     try:
         rc, out, err = runner([path, "models"], PROBE_TIMEOUT)   # the header goes to stderr
@@ -162,11 +194,14 @@ def _registry_live(provider: str, model: str) -> Callable[[], None]:
     return call
 
 
-def live_checks(statuses: dict[str, Status], runner: Runner = default_runner,
+def live_checks(statuses: dict[str, Status], runner: Runner | None = None,
                 calls: Mapping[str, Callable[[], None]] | None = None) -> None:
     """One cheap call per logged-in provider; sets ``Status.live`` and never leaks error text."""
     calls = dict(calls or {})
-    calls.setdefault("chatgpt", _registry_live("chatgpt", "gpt-5-mini"))
+    from tradingagents.fork.roles import DEFAULT_ROLE_MAP
+
+    runner = runner or env_runner("grok")
+    calls.setdefault("chatgpt", _registry_live("chatgpt", DEFAULT_ROLE_MAP["market_analyst"].model))
     calls.setdefault("claude", _registry_live("claude_code", "haiku"))
     for name, status in statuses.items():
         if not status.logged_in:
@@ -192,7 +227,7 @@ def is_ok(status: Status) -> bool:
     return status.logged_in and status.error_category is None and status.live != "failed"
 
 
-def collect(live: bool = False, runner: Runner = default_runner,
+def collect(live: bool = False, runner: Runner | None = None,
             which: Callable[[str], str | None] = shutil.which, environ: Mapping[str, str] = os.environ,
             stat: Callable = os.stat, chatgpt: Callable[[], Status] | None = None,
             live_calls: Mapping[str, Callable[[], None]] | None = None) -> dict:
@@ -203,7 +238,8 @@ def collect(live: bool = False, runner: Runner = default_runner,
     }
     if live:
         live_checks(statuses, runner, live_calls)
-    report = {"subscriptions": {}, "ok": all(is_ok(s) for s in statuses.values())}
+    report = {"subscriptions": {}, "ok": all(is_ok(s) for s in statuses.values()),
+              "warnings": api_key_warnings(environ)}
     for name, status in statuses.items():
         row = asdict(status)
         if not live:
@@ -226,5 +262,8 @@ def render(report: dict) -> str:
             lines.append(f"  issue: {row['error_category']}")
         if row.get("live"):
             lines.append(f"  live: {row['live']}")
+    for warning in report.get("warnings", []):
+        lines.append(f"warning: {warning['category']}: {', '.join(warning['names'])} set in the "
+                     "environment (ignored by the CLI providers; unset it)")
     lines.append("overall: " + ("OK" if report["ok"] else "PROBLEMS"))
     return "\n".join(lines)
