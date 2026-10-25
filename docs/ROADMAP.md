@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 84% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 91% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -232,7 +232,7 @@ Design rules for every T4.x: a dense dark terminal look, using the builder's fro
   - Accept: report HTML is served with CSP `script-src 'none'`.
 - [x] T4.4 Scans + health pages · slice D · owns: tradingagents/fork/dashboard/routes/scans.py, tradingagents/fork/dashboard/routes/health.py, tradingagents/fork/dashboard/templates/scans.html, tradingagents/fork/dashboard/templates/health.html, tests/fork/test_dash_scans.py, tests/e2e/web/test_scans_health.py · deps: T4.1 · ETA 1h · attempts 0
   - Accept: the scans list + detail show sources and the degraded flag. `/api/health` returns JSON. The banner warns when Grok expires within 48h (seeded) and when the last daily run is older than one trading day.
-- [~] T4.5 Job queue + trigger runs from the browser · slice E · owns: tradingagents/fork/jobs.py, tradingagents/fork/dashboard/routes/jobs.py, tradingagents/fork/dashboard/templates/jobs.html, tests/fork/test_jobs.py, tests/e2e/web/test_jobs.py · deps: T4.1, T3.5 · ETA 2h · attempts 0
+- [x] T4.5 Job queue + trigger runs from the browser · slice E · owns: tradingagents/fork/jobs.py, tradingagents/fork/dashboard/routes/jobs.py, tradingagents/fork/dashboard/templates/jobs.html, tests/fork/test_jobs.py, tests/e2e/web/test_jobs.py · deps: T4.1, T3.5 · ETA 2h · attempts 0
   - Accept: `POST /jobs` validates its input: ticker `^[A-Z0-9.^=-]{1,15}$`, ISO date ≤ today, kind ∈ analysis|scan|daily. A foreign Origin/Host → 403.
   - Accept: a single worker runs each job as a CLI subprocess under the shared run lock. Jobs stay queued while the timer holds the lock. Progress shows via HTMX polling of the log tail.
   - Accept: cancelling a queued job → cancelled. Cancelling a running job → SIGTERM + cancelled. On restart, orphaned `running` jobs are marked failed.
@@ -261,9 +261,9 @@ Gate: full + e2e green · tester screenshots of the accuracy page · advisor sig
     - Sell/Underweight → hit if excess < 0;
     - Hold → hit if |excess| < 1%.
   - Accept: settlement is idempotent and uses only prices dated ≤ the settle date (fixture tests). Daily runs `settle` first.
-- [~] T5.2 Accuracy page · slice B · owns: tradingagents/fork/dashboard/routes/accuracy.py, tradingagents/fork/dashboard/templates/accuracy.html, tests/fork/test_dash_accuracy.py, tests/e2e/web/test_accuracy.py · deps: T5.1, T4.1 · ETA 1h · attempts 0
+- [x] T5.2 Accuracy page · slice B · owns: tradingagents/fork/dashboard/routes/accuracy.py, tradingagents/fork/dashboard/templates/accuracy.html, tests/fork/test_dash_accuracy.py, tests/e2e/web/test_accuracy.py · deps: T5.1, T4.1 · ETA 1h · attempts 0
   - Accept: shows hit-rate + mean excess by PM provider, asset class and horizon, with n. Groups with n<20 are labelled "not significant". Any historical backtest is labelled "contaminated: model knows the future".
-- [~] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
+- [x] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
   - Accept: config `shadow.portfolio_manager = "chatgpt:deep"` (off by default) re-runs only the PM step on the alternate provider with identical inputs. It records a decision with `shadow=1` that is never shown as the main call; the accuracy page compares them.
 - [x] T5.4 Upstream sync script · slice D · owns: scripts/sync-upstream.sh, tests/fork/test_sync_upstream.py · deps: — · ETA 45m · attempts 0
   - Accept: the script:
