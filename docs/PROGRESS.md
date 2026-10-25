@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T1.1 merged: PR #1564 cherry-picked clean (head c087e7f, no conflicts; its trailers stripped). It has no extension point for extra args or env, so T1.3 gets a minimal seam (DECISIONS #36). bind_tools emulation is always on, so T1.2 must reject tool roles. Full 1448 passed + e2e green → v0.1.1. The fetched ref pr-1564 stays in place; the owner may remove it (guard reserves branch removal for the owner).
 - 2026-10-25 Phase 0 gate PASS (round 2b, advisor) → v0.1.0 tagged, merged to develop. Next: Phase 1 on phase/1-subscriptions, starting T1.1.
 - 2026-10-25 T0.6 merged: guard inspects every argv/shell token with the passed env PATH; wraps os.exec*/spawn*/posix_spawn/pty.spawn; per-test CLAUDE_CONFIG_DIR + GROK_HOME (doc 05-configuration.md); 6-key grok usage. Full 1425 passed + e2e green → v0.0.6.
 - 2026-10-25 T0.5 merged: probe drops the allowlist call, 33-name denylist, aborts on "names no tool", refuses overwrite (--suffix), errors as rc+category only. Full 1400 passed + e2e green → v0.0.5.

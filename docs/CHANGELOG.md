@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged (v0.1.1)
 
 ## [0.1.0] - 2026-10-25 · Phase 0: Baseline & offline harness
 - T0.6 Gate fix: close sandbox bypasses + measured grok fake shape (v0.0.6)
