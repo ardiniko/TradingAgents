@@ -2,10 +2,11 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 0 (baseline) on `phase/0-baseline` · Next: T0.5 + T0.6 (gate fixes, wave in progress), then gate round 2 (scoped) → v0.1.0 · Blockers: none.
+- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.1 (cherry-pick upstream PR #1564; alone, owns factory.py) · Blockers: none.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 Phase 0 gate PASS (round 2b, advisor) → v0.1.0 tagged, merged to develop. Next: Phase 1 on phase/1-subscriptions, starting T1.1.
 - 2026-10-25 T0.6 merged: guard inspects every argv/shell token with the passed env PATH; wraps os.exec*/spawn*/posix_spawn/pty.spawn; per-test CLAUDE_CONFIG_DIR + GROK_HOME (doc 05-configuration.md); 6-key grok usage. Full 1425 passed + e2e green → v0.0.6.
 - 2026-10-25 T0.5 merged: probe drops the allowlist call, 33-name denylist, aborts on "names no tool", refuses overwrite (--suffix), errors as rc+category only. Full 1400 passed + e2e green → v0.0.5.
 - 2026-10-25 Phase 0 gate round 1: tester 5/5 pass; advisor PASS WITH FIXES (5 must-fixes) → added T0.5 (probe safety) and T0.6 (sandbox bypasses + grok fixture shape); MISTAKES #19–#20, DECISIONS #33–#34; T3.5 must pass --analysts.

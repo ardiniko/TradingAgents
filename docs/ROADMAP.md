@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 18% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
+Overall: 18% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -8,7 +8,7 @@ followed by indented `Accept:` lines (each becomes a test).
 Tasks with the same slice letter in a wave never share files; shared files (pyproject.toml, uv.lock, factory.py, graph/*.py, fork/cli.py, fork/daily.py) belong to one task per wave.
 All new code lives under `tradingagents/fork/`, `tests/fork/`, `tests/e2e/`, `scripts/`. Upstream files are touched only at the seams listed in ARCHITECTURE.
 
-## Phase 0 — Baseline & offline harness · branch phase/0-baseline · ETA 3h · status: active
+## Phase 0 — Baseline & offline harness · branch phase/0-baseline · ETA 3h · status: done
 Milestone: the suite stays green under uv, an offline E2E drives one full analysis, real subscription CLIs can never run in tests, and live probe numbers are recorded.
 Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develop, tag v0.1.0
 - [x] T0.1 PATH sandbox + fake subscription CLIs · slice A · owns: tests/fork/__init__.py, tests/fork/sandbox.py, tests/fork/fakes/**, tests/fork/test_sandbox.py, tests/conftest.py (one line) · deps: — · ETA 45m · attempts 0
@@ -43,7 +43,7 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
   - Accept: the grok fake fixtures' `usage` has all 6 measured keys (`input_tokens`, `output_tokens`, `reasoning_tokens`, `total_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`), and the shape test asserts all 6. Grok/codex error fixtures carry `"_unmeasured": true`.
   - Accept: the full suite and e2e stay green.
 
-## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: todo
+## Phase 1 — Subscription providers & role map · branch phase/1-subscriptions · ETA 6.5h · status: active
 Milestone: one analysis runs on ChatGPT + Claude + Grok subscriptions with a per-role map, capability checks, fallback and usage accounting.
 Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off (auth-adjacent) → tag v0.2.0
 - [ ] T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged · slice A · owns: every file PR #1564 touches (tradingagents/llm_clients/*claude_code*, tradingagents/llm_clients/factory.py, its tests) · deps: T0.1 · ETA 45m · attempts 0
