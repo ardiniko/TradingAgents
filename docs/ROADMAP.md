@@ -293,7 +293,7 @@ Gate: full + e2e green · tester screenshots of the accuracy page · advisor sig
 - [x] T5.8 Gate-5 round-2 fix: crypto entry = bar of decided_at's UTC date; non-US entry close searched forward; docstring; drop horizon_date · slice A · owns: fork/scoring.py, tests · deps: T5.6 · attempts 0
 
 ## Follow-ups (post v0.6.0, non-blocking; DECISIONS #56)
-- [~] T5.9 Non-US benchmark entry close searched forward (`_close_on_or_after(ref, entry)` for b0), plus a missing-index-bar test · slice A · owns: tradingagents/fork/scoring.py, tests/fork/test_t59_bench_entry.py · deps: T5.8 · ETA 20m · attempts 0
+- [x] T5.9 Non-US benchmark entry close searched forward (`_close_on_or_after(ref, c0[0])` for b0: from the own entry bar, so both legs cover the same window), plus missing-index-bar and slipped-own-bar tests (v0.6.1) · slice A · owns: tradingagents/fork/scoring.py, tests/fork/test_t59_bench_entry.py · deps: T5.8 · ETA 20m · attempts 0
   - Accept: a non-US decision whose benchmark index has no bar on the entry date uses the first index close on or after the entry date (≤5 days), never one before decided_at.
 - [~] T4.14 Claim jobs with pid=None and set the pid only after spawn, so a second dashboard's orphan recovery can't hit the first dashboard's own process group in the lock hand-off window · slice B · owns: tradingagents/fork/jobs.py, tests/fork/test_t414_claim_pid.py · deps: T4.13 · ETA 20m · attempts 0
   - Accept: between claim and spawn the job row has pid NULL; recovery treats NULL-pid `running` rows older than N minutes as orphaned without killing anything.

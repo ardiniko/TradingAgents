@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T5.9 Non-US benchmark entry close searched forward from the own entry bar, never a pre-entry bar (v0.6.1)
 
 ## [0.6.0] - 2026-10-25 · Phase 5: Forward scoring, A/B & upstream sync (gate passed; no code change vs 0.5.0)
 

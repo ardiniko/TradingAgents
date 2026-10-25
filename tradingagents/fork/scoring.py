@@ -348,9 +348,9 @@ def settle(conn: sqlite3.Connection, *, as_of: date | str | None = None, horizon
             if exact:
                 b0, b1 = _close_on(ref, c0[0]), _close_on(ref, c1[0])
             else:
-                # benchmark entry searched forward like the own entry (never a pre-entry bar);
+                # benchmark entry searched forward from the own entry bar (never before it);
                 # the horizon close stays on-or-before
-                b0, b1 = _close_on_or_after(ref, entry), _close_on_or_before(ref, c1[0])
+                b0, b1 = _close_on_or_after(ref, c0[0]), _close_on_or_before(ref, c1[0])
             if b0 is None or b1 is None or b1[0] <= b0[0]:
                 result.skipped["no_exact_price" if exact else "no_bench_price"] += 1
                 continue

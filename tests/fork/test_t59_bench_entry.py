@@ -50,6 +50,15 @@ def test_non_us_bench_missing_entry_bar_uses_next_bar_not_an_earlier_one(conn):
     assert r["bench_ret"] == pytest.approx(0.10)         # 220/200 - 1, not 220/100 - 1
 
 
+def test_non_us_bench_entry_follows_a_slipped_own_entry_bar(conn):
+    decide(conn, "7203.T", "non_us_equity")             # entry Mon Oct 26; own bar missing until Tue Oct 27
+    own = {d: v for d, v in series(lambda d: 10.0).items() if d != date(2026, 10, 26)}
+    bench = {date(2026, 10, 26): 100.0, date(2026, 10, 27): 200.0, date(2026, 11, 2): 220.0}
+    settle(conn, {"7203.T": own, "^N225": bench})
+    (r,) = conn.execute("SELECT * FROM settlements").fetchall()
+    assert r["bench_ret"] == pytest.approx(0.10)         # same window as the own entry (Oct 27), not Oct 26
+
+
 def test_non_us_bench_with_only_pre_entry_bars_is_skipped(conn):
     decide(conn, "7203.T", "non_us_equity")
     bench = {date(2026, 10, 22): 100.0, date(2026, 10, 23): 100.0, date(2026, 11, 2): 220.0}
