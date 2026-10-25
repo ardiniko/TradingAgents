@@ -25,6 +25,7 @@ arguments are identical (new session, stdin closed, cwd = repo root, combined ou
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import re
 import signal
@@ -43,6 +44,8 @@ from zoneinfo import ZoneInfo
 from tradingagents.fork import profiles, scan, store
 from tradingagents.fork.lock import AlreadyRunning, run_lock
 from tradingagents.fork.store.models import Job
+
+logger = logging.getLogger(__name__)
 
 KINDS = ("analysis", "scan", "daily")
 KIND_LABELS = {"analysis": "Analysis", "scan": "Trend scan", "daily": "Daily run"}
@@ -249,13 +252,25 @@ def _kill_orphan_group(pid: int, grace: float) -> None:
         os.killpg(pid, signal.SIGKILL)
 
 
-def recover_orphans(conn: Any, grace: float = scan.KILL_GRACE) -> list[int]:
+def recover_orphans(conn: Any, grace: float = scan.KILL_GRACE, home: str | os.PathLike | None = None) -> list[int]:
     """Fail every ``running`` job left by a previous dashboard (failed/orphaned).
 
     A child of that dashboard may still be running (it has its own session, so it survives): when the
     pid is alive and verifiably ours (cmdline mentions cli.main/tradingagents, and it leads its own
     group) its group is stopped first (TERM, grace, KILL). Any other live pid is left alone.
+
+    Every live job holds the run lock (worker or child), so recovery first takes it non-blocking: if it
+    is held, someone (e.g. another dashboard) is running and nothing is touched (T4.13).
     """
+    try:
+        with run_lock(home):
+            return _recover_locked(conn, grace)
+    except AlreadyRunning:
+        logger.warning("orphan_recovery_skipped_lock_held")
+        return []
+
+
+def _recover_locked(conn: Any, grace: float) -> list[int]:
     fixed = []
     for job in store.list_jobs(conn, status="running", limit=1000):
         pid = job.pid
@@ -320,7 +335,7 @@ class Worker:
         self._stop.clear()
         conn = store.connect(self.db_path)
         try:
-            recover_orphans(conn, grace=self.grace)
+            recover_orphans(conn, grace=self.grace, home=self.home)
         finally:
             conn.close()
         self._thread = threading.Thread(target=self._loop, name="job-worker", daemon=True)
