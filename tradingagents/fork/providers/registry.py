@@ -78,5 +78,12 @@ def _grok_build(model, *, effort=None, **extra):
 
 
 register("chatgpt", _delegate("chatgpt", "reasoning_effort"), supports_tools=True)
-register("claude_code", _delegate("claude_code", "effort"), supports_tools=False)
+def _claude_code(model, *, effort=None, **extra):
+    """The fork client: isolation flags, scrubbed env, typed errors (T1.3)."""
+    from tradingagents.fork.providers import claude_args
+
+    return claude_args.create_client(model, effort=effort, **extra)
+
+
+register("claude_code", _claude_code, supports_tools=False)
 register("grok_build", _grok_build, supports_tools=False)
