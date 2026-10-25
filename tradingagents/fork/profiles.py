@@ -30,8 +30,10 @@ PROFILES: dict[str, dict[str, str]] = {
 }
 
 # API-billing variables: any value, even empty, moves a CLI off its subscription (rule 21).
-_API_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
-_API_PREFIXES = ("XAI_",)
+_API_VARS: tuple[str, ...] = ()
+# Every ANTHROPIC_* var, the CLAUDE_CODE_USE_* provider switches (Bedrock/Vertex/...) and XAI_*.
+# CLAUDE_CODE_OAUTH_TOKEN / CLAUDE_CONFIG_DIR do not match and are kept.
+_API_PREFIXES = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "XAI_")
 
 
 def profile_env(name: str) -> dict[str, str]:

@@ -65,7 +65,9 @@ def test_unavailable_and_rejected_fetches_are_still_counted_with_their_usage(rec
     node(_x("unavailable", "x_not_run"))
 
     entry = recorder.snapshot()["roles"]["x_fetch"]
-    assert (entry["calls"], entry["status"], entry["reason"]) == (1, "unavailable", "x_not_run")
+    # T2.12: a non-ok fetch is a failure, not a call (calls = successful invocations).
+    assert (entry["calls"], entry["failures"]) == (0, 1)
+    assert (entry["status"], entry["reason"]) == ("unavailable", "x_not_run")
     assert entry["input_tokens"] == 1200 and entry["wall_ms"] == 8123
 
 
@@ -77,7 +79,8 @@ def test_an_fetch_that_raised_is_counted_as_an_attempt_without_tokens(recorder, 
     collect.for_node("AAPL", "2026-10-25", {"fork": {"roles": {}}})
 
     entry = recorder.snapshot()["roles"]["x_fetch"]
-    assert (entry["calls"], entry["status"], entry["reason"], entry["input_tokens"]) == (1, "unavailable", "error", 0)
+    assert (entry["calls"], entry["failures"]) == (0, 1)   # T2.12: failure, not a call
+    assert (entry["status"], entry["reason"], entry["input_tokens"]) == ("unavailable", "error", 0)
     assert "secret" not in json.dumps(recorder.snapshot())
 
 
