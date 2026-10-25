@@ -1,1 +1,1 @@
-{"_fake": {"exit_code": 1, "stdout": false, "stderr": "Error: rate limit exceeded (429). Try again later."}}
+{"_unmeasured": true, "_fake": {"exit_code": 1, "stdout": false, "stderr": "Error: rate limit exceeded (429). Try again later."}}
