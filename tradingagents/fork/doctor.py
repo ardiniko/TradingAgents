@@ -57,7 +57,7 @@ def scrubbed_env(kind: str, environ: Mapping[str, str] | None = None) -> dict[st
     if kind == "grok":
         from tradingagents.fork.providers import grok_build
 
-        return grok_build.scrub_env(environ)
+        return grok_build.isolate_env(environ)   # same isolation switches as the app's own runs
     raise ValueError(kind)
 
 
@@ -238,6 +238,34 @@ def version_warnings(statuses: Mapping[str, Status]) -> list[dict]:
             if (status := statuses.get(name)) and status.cli_path and status.version != want]
 
 
+def reauth_warnings(grok: Status | None, auth_path: Path, stat: Callable = os.stat) -> list[dict]:
+    """``grok_reauth_recommended`` while the refresh marker stands (T2.11).
+
+    The marker is removed once grok reports logged in AND the real auth file's mtime is newer
+    than the marker time (a fresh login happened). Only ``stat`` is used; no file is opened
+    except the marker (our own timestamp file)."""
+    from tradingagents.fork.providers import grok_build
+
+    marker = grok_build.refresh_marker()
+    try:
+        first = marker.read_text(encoding="utf-8").splitlines()[0].strip()
+        since = datetime.fromisoformat(first)
+        since = since if since.tzinfo else since.replace(tzinfo=UTC)
+    except (OSError, IndexError, ValueError):
+        if not marker.exists():
+            return []
+        since = datetime.fromtimestamp(marker.stat().st_mtime, UTC)
+    if grok is not None and grok.logged_in:
+        try:
+            if stat(auth_path).st_mtime > since.timestamp():
+                marker.unlink(missing_ok=True)
+                return []
+        except OSError:
+            pass
+    return [{"category": "grok_reauth_recommended", "since": since.isoformat(timespec="seconds"),
+             "action": "run `grok login`"}]
+
+
 def is_ok(status: Status) -> bool:
     return status.logged_in and status.error_category is None and status.live != "failed"
 
@@ -254,7 +282,8 @@ def collect(live: bool = False, runner: Runner | None = None,
     if live:
         live_checks(statuses, runner, live_calls)
     report = {"subscriptions": {}, "ok": all(is_ok(s) for s in statuses.values()),
-              "warnings": api_key_warnings(environ) + version_warnings(statuses)}
+              "warnings": api_key_warnings(environ) + version_warnings(statuses)
+              + reauth_warnings(statuses["grok"], grok_auth_path(environ), stat)}
     for name, status in statuses.items():
         row = asdict(status)
         if not live:
@@ -280,6 +309,10 @@ def render(report: dict) -> str:
     for warning in report.get("warnings", []):
         if warning["category"] == "untested_cli_version":
             lines.append(f"warning: untested_cli_version: {warning['name']} {warning['version']}")
+            continue
+        if warning["category"] == "grok_reauth_recommended":
+            lines.append(f"warning: grok_reauth_recommended: run `grok login` "
+                         f"(token refreshed in isolation at {warning['since']})")
             continue
         lines.append(f"warning: {warning['category']}: {', '.join(warning['names'])} set in the "
                      "environment (ignored by the CLI providers; unset it)")

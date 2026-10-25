@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Health{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/health.css">{% endblock %}
+{% block content %}
+<div class="health-head">
+  <h1 class="health-title">Health</h1>
+  <p class="health-lede">Can the desk reach the three subscriptions it runs on? Each snapshot is one doctor pass.</p>
+</div>
+{% block panel %}
+{% import "_components.html" as c %}
+<div id="health-panel" class="health-panel">
+  {% if h.notice %}{{ c.notice(h.notice[1], h.notice[0]) }}{% endif %}
+
+  {% if h.banner %}
+  <ul class="health-banner" aria-label="Needs attention">
+    {% for item in h.banner %}
+    <li class="notice tone-{{ item.tone }}">{{ item.text }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <div class="health-bar">
+    <p class="health-taken">
+      {% if h.present %}
+      Snapshot taken <strong class="num" title="{{ h.taken_stamp }} UTC">{{ h.taken_age }}</strong>
+      {% if h.stale %}{{ c.badge("stale", "warn", "Older than 60 minutes") }}{% endif %}
+      {% if h.error %}{{ c.badge("doctor failed: " ~ h.error, "neg") }}{% endif %}
+      {% else %}
+      No snapshot yet.
+      {% endif %}
+    </p>
+    <button class="btn btn-primary" id="health-refresh" type="button"
+            hx-post="/health/refresh" hx-target="#health-panel" hx-swap="outerHTML" hx-disabled-elt="this">
+      <span class="btn-label">Refresh</span><span class="btn-busy">Checking</span>
+    </button>
+  </div>
+
+  {% if h.present %}
+  <section class="subs" aria-label="Subscriptions">
+    {% for s in h.subs %}
+    <article class="sub tone-{{ s.tone }}" data-sub="{{ s.name }}">
+      <header class="sub-head">
+        <h2 class="sub-name">{{ s.name }}</h2>
+        {{ c.badge(s.state, s.tone) }}
+      </header>
+      {% if s.present %}
+      <dl class="kv">
+        <div><dt>Logged in</dt><dd>{{ "yes" if s.logged_in else "no" }}</dd></div>
+        <div>
+          <dt>CLI version</dt>
+          <dd class="num">
+            {% if s.version %}v{{ s.version }}{% else %}<span class="dim">not reported</span>{% endif %}
+            {% if s.untested %}{{ c.badge("untested", "warn", "Tested with v" ~ s.pin) }}{% endif %}
+          </dd>
+          {% if s.untested %}<dd class="kv-note">Tested with <span class="num">v{{ s.pin }}</span></dd>{% endif %}
+        </div>
+        {% if s.live %}
+        <div><dt>Live check</dt><dd class="tone-{{ s.live[0] }} kv-tone">{{ s.live[1] }}</dd></div>
+        {% endif %}
+        <div class="{% if s.expiry %}tone-{{ s.expiry.tone }}{% endif %}">
+          <dt>Login expiry</dt>
+          {% if s.expiry %}
+          <dd class="num kv-count" data-expiry>{{ s.expiry.text }}</dd>
+          <dd class="kv-note num">{{ s.expiry.at }} UTC</dd>
+          {% else %}
+          <dd class="dim">not recorded</dd>
+          {% endif %}
+        </div>
+        {% if s.error %}
+        <div class="tone-neg"><dt>Error</dt><dd class="kv-tone" data-error>{{ s.error }}</dd></div>
+        {% endif %}
+      </dl>
+      {% else %}
+      <p class="dim sub-missing">The last snapshot has no entry for this subscription.</p>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </section>
+
+  <dl class="facts" aria-label="Run state">
+    <div class="fact{% if h.lock == 'held' %} fact-alert tone-info{% endif %}" id="run-lock">
+      <dt>Run lock</dt><dd class="num">{{ h.lock }}</dd>
+    </div>
+    <div class="fact" id="last-daily">
+      <dt>Last daily run</dt>
+      <dd class="num">{% if h.last_daily %}{{ h.last_daily.age }}{% else %}never{% endif %}</dd>
+      {% if h.last_daily %}<dd class="kv-note num">{{ h.last_daily.stamp }} UTC</dd>{% endif %}
+    </div>
+    <div class="fact" id="overall">
+      <dt>Overall</dt>
+      <dd>{{ c.badge("all clear" if h.overall_ok else "needs attention", "pos" if h.overall_ok else "neg") }}</dd>
+    </div>
+  </dl>
+
+  {% if h.warnings %}
+  {% call c.card("Warnings", meta=(h.warnings | length), id="warnings") %}
+  <ul class="health-warnings">
+    {% for w in h.warnings %}<li>{{ w }}</li>{% endfor %}
+  </ul>
+  {% endcall %}
+  {% endif %}
+  {% else %}
+  {{ c.empty("No health snapshot yet", "Press Refresh, or run `tradingagents doctor`. The daily run records one too.") }}
+  {% endif %}
+
+  {% call c.card("Recent snapshots", meta=("last " ~ (h.history | length)), id="history") %}
+  {% if h.history %}
+  <ol class="hist" aria-label="Snapshot history">
+    {% for e in h.history %}
+    <li class="hist-row tone-{{ 'pos' if e.ok else 'neg' }}">
+      <span class="hist-when num" title="{{ e.taken_at | stamp }} UTC">{{ e.taken_at | stamp }}</span>
+      <span class="hist-age dim">{{ e.age }}</span>
+      <span class="hist-dots">
+        {% for d in e.dots %}<span class="hist-dot tone-{{ d.tone }}" title="{{ d.name }}: {{ d.state }}"></span>{% endfor %}
+      </span>
+      <span class="hist-state">{{ "ok" if e.ok else "problem" }}{% if e.problem %} <span class="dim">({{ e.problem }})</span>{% endif %}</span>
+      {% if e.locked %}<span class="hist-lock dim">lock held</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  {{ c.empty("No snapshots stored", "They appear here after the first refresh or daily run.") }}
+  {% endif %}
+  {% endcall %}
+</div>
+{% endblock %}
+{% endblock %}

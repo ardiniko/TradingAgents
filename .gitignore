@@ -229,3 +229,4 @@ reports/
 .env.local
 test-results/
 playwright-report/
+.claude/scheduled_tasks.lock

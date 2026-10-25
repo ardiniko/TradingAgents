@@ -102,12 +102,14 @@ class _Chain(Runnable):
             except Exception as exc:
                 typed = _typed(exc)
                 if typed is None:
+                    # a failed invocation still happened: count it, then propagate untouched (T2.9)
+                    self._record(slot, collector, started, ok=False, typed=False)
                     raise
             finally:
                 usage.deactivate(token)
             if typed is not None:
                 # handled outside the except block: the typed error has no __cause__/__context__
-                self._record(slot, collector, started, ok=False)
+                self._record(slot, collector, started, ok=False, typed=True)
                 logger.warning("role %s: provider %s failed (%s); trying the next in its chain",
                                self.role, slot.provider, typed.category)
                 failed_from, last = failed_from or slot.provider, typed
@@ -121,11 +123,14 @@ class _Chain(Runnable):
         raise last
 
     def _record(self, slot: Slot, collector: usage.CallUsage, started: float, *, ok: bool,
-                fallback_from: str | None = None) -> None:
+                fallback_from: str | None = None, typed: bool = False) -> None:
         tokens_in, tokens_out = collector.tokens
+        # calls/failures are the provider invocations this facade call made (tap/callback level)
+        calls, failures = collector.invocations(failed=not ok, typed=typed)
         self.recorder.record(self.role, slot.provider, slot.model, ok=ok,
                              wall_ms=round((time.monotonic() - started) * 1000),
-                             input_tokens=tokens_in, output_tokens=tokens_out, fallback_from=fallback_from)
+                             input_tokens=tokens_in, output_tokens=tokens_out, fallback_from=fallback_from,
+                             calls=calls, failures=failures)
 
 
 class RoleLLM(_Chain):

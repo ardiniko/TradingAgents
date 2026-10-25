@@ -46,7 +46,7 @@ def scrub_env(env: Mapping[str, str]) -> dict[str, str]:
     return {
         k: v
         for k, v in env.items()
-        if k not in API_VARS
+        if k not in API_VARS and not k.startswith("ANTHROPIC_")
         and (k in _KEEP or not (k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_")))
     }
 

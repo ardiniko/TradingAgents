@@ -10,6 +10,7 @@
 | lint all | `uv run ruff check .` | before a phase gate |
 
 Baseline 2026-10-25: 1361 passed, 1 skipped (`langchain_aws` optional), 1 deselected (integration), ~20s under uv.
+Gate-2 evidence at 2fd0421 (2026-10-25): full 1993 passed / 1 skipped / 25 deselected (exit 0); e2e 19 passed (exit 0); ruff clean (exit 0).
 The e2e check is red until T0.2 lands (no e2e tests collected); this is expected at kickoff.
 
 ## Strategy

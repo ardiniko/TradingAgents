@@ -25,8 +25,21 @@ _Read the rules before every phase. Every 3-strike failure and every escaped bug
 21. A provider API-key env var that is set, even to an empty string, switches the CLI off the subscription. `XAI_API_KEY=` makes grok report "You are using XAI_API_KEY". CLI child processes always get `XAI_API_KEY`/`ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_BASE_URL` scrubbed, and `.env` keeps unused keys commented out.
 22. Builders change files only with the Edit/Write tools, never python/sed/heredoc scripts: hooks and the guard check only Edit/Write. Briefs say so explicitly, and a builder that breaks the rule reports it (it happened in T1.2 and T1.9).
 23. Fallback triggers come from typed fork errors. Every provider's native rate-limit and auth errors (openai, chatgpt_auth, CLI) are mapped to `ProviderRateLimited`/`ProviderAuthError` before the fallback check; otherwise the fallback chain is dead code (advisor gate 1).
+24. `factory check full|e2e|gate` can print `skipped: no code yet` and still exit 0. A skip is never green: rerun the suite directly (`uv run pytest -q …` / `-m e2e`) and record that result instead.
 
 ## Log (latest first)
+### 2026-10-25 · T1.3/T2.2 merges · factory check falsely "skipped: no code yet"
+- Class: environment (factory tooling, outside this repo)
+- Cause: `~/.local/bin/factory` runs under `set -uo pipefail`. Its `has_code()` pipes `git ls-files … | grep -q .`. When grep exits on the first match, git can take SIGPIPE (rc 141), pipefail makes the pipeline fail, so has_code reports "no code" and the check prints a skip with exit 0. It's intermittent and depends on write timing, and it is now frequent as the file list grows.
+- Fix: in this repo, verify directly with `uv run pytest` whenever a skip appears (done for T2.2/T2.4). The real fix belongs in the factory script (owner's tooling), e.g. `has_code() { [[ -n "$(git -C "$1" ls-files … 2>/dev/null | head -n1)" ]]; }`. Reported to the owner; not edited by agents.
+- Prevention rule: #24.
+
+### 2026-10-25 · T2.4 · third builder broke the Edit/Write rule
+- Class: process
+- Cause: the T2.4 builder appended two tests with a shell heredoc (T1.2 and T1.9 did the same). The content was verified.
+- Fix: none needed for the content. Briefs already state the rule; future briefs ask the builder to self-check before committing.
+- Prevention rule: #22.
+
 ### 2026-10-25 · T1.5 · Grok ran in API-key mode inside the app
 - Class: environment
 - Cause: the owner's `.env` was made from the old `.env.example`, whose 16 provider keys were uncommented and empty. `tradingagents/__init__.py` loads `.env`, so `XAI_API_KEY=""` reached the environment and grok switched from the grok.com login to API-key mode. `doctor` caught it ("api_key_in_use").

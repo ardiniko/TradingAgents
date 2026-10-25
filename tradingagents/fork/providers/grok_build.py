@@ -16,23 +16,24 @@ calls). Headless grok still discovers: ``$GROK_HOME/config.toml``; global ``~/.c
 and Claude/Cursor skills, rules, agents, MCP (``~/.claude.json``) and hooks
 (``~/.claude/settings.json``); cross-session memory; user plugins (and their hooks and skills)
 and ``$GROK_HOME`` rules/skills/agents. ``isolate_env`` turns off memory (``GROK_MEMORY=0``)
-and every ``GROK_{CLAUDE,CURSOR}_{AGENTS,HOOKS,MCPS,RULES,SKILLS}_ENABLED=0`` scan, which
-``grok inspect`` confirms as ``[disabled]``/``OFF (env)``, with ``GROK_HOME`` and so
-``auth.json`` left alone. Residual risk, no switch found: user-installed plugins (their
-hooks and skills), ``$GROK_HOME/config.toml`` itself and native ``$GROK_HOME`` rules/skills/
-agents/MCP still load. The tool list is empty (``--tools ""``), which bounds what they can do,
-but a plugin session_start hook could still run a command. Pointing ``GROK_HOME`` elsewhere
-would drop the login, so it is not used.
+and every ``GROK_{CLAUDE,CURSOR}_{AGENTS,HOOKS,MCPS,RULES,SKILLS}_ENABLED=0`` scan.
+Those switches left user plugins (and their hooks), ``config.toml`` and native ``$GROK_HOME``
+rules/skills/agents/MCP loading, so T2.10 (DECISIONS #47) adds ``isolated_env``: ``HOME`` and
+``GROK_HOME`` point at a fresh temp dir whose ``.grok/`` holds only a symlink ``auth.json`` to
+the real login. ``grok inspect`` there shows no plugins, hooks, MCP, agents or permission rules
+(docs/probes/2026-10-25-grok-isolation.md). Every grok call from the app uses it.
 """
 
 import contextlib
 import json
+import logging
 import os
 import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from pathlib import Path
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -41,6 +42,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 
 from tradingagents.fork.errors import ProviderAuthError, ProviderError, ProviderRateLimited
+
+logger = logging.getLogger(__name__)
 
 USAGE_KEYS = (
     "input_tokens",
@@ -60,7 +63,14 @@ GENERIC_SYSTEM = (
     "exactly and reply with only what they ask for."
 )
 
-_NO_TOOL = re.compile(r"names?\s+no\s+tool", re.I)
+# Public: matches grok's "<flag> name(s) no tool" warning (a tool name grok does not know).
+NO_TOOL_RE = re.compile(r"names?\s+no\s+tool", re.I)
+_NO_TOOL = NO_TOOL_RE  # private alias kept for existing importers
+_CAPACITY = re.compile(
+    r"at capacity|over.?capacity|overloaded|capacity (?:limit|exceeded)|"
+    r"\b5\d\d\b[^\n]{0,60}capacity|\b503\b[^\n]{0,60}(?:unavailable|overload)",
+    re.I,
+)
 _RATE = re.compile(r"rate.?limit|\b429\b|too many requests|quota|usage limit", re.I)
 _AUTH = re.compile(
     r"not logged in|log ?in|unauthori[sz]ed|\b401\b|\b403\b|expired|authenticat|credential", re.I
@@ -72,9 +82,10 @@ _AUTH = re.compile(
 API_PREFIX = "XAI_"
 
 # Env switches that stop grok scanning foreign/user-level config (probed with `grok inspect`).
-# GROK_HOME is untouched so auth.json (the grok.com login) stays reachable.
+# (``isolated_env`` also moves HOME/GROK_HOME to a per-run dir that links only auth.json.)
 ISOLATION_ENV = {
     "GROK_MEMORY": "0",
+    "GROK_DISABLE_AUTOUPDATER": "1",  # no background self-update swapping the pinned binary
     **{
         f"GROK_{vendor}_{kind}_ENABLED": "0"
         for vendor in ("CLAUDE", "CURSOR")
@@ -91,6 +102,114 @@ def scrub_env(env: Mapping[str, str]) -> dict[str, str]:
 def isolate_env(env: Mapping[str, str]) -> dict[str, str]:
     """``scrub_env`` plus the switches that turn off memory and Claude/Cursor config scanning."""
     return {**scrub_env(env), **ISOLATION_ENV}
+
+
+def auth_source(env: Mapping[str, str]) -> Path:
+    """Where the real login file lives (``$GROK_HOME/auth.json``, default ``~/.grok``).
+
+    Only the path is computed. The fork never opens it (MISTAKES #4)."""
+    home = env.get("GROK_HOME")
+    if not home:
+        home = os.path.join(env.get("HOME") or os.path.expanduser("~"), ".grok")
+    return Path(home) / "auth.json"
+
+
+@contextlib.contextmanager
+def isolated_env(env: Mapping[str, str]) -> Iterator[dict[str, str]]:
+    """``isolate_env`` plus a fresh per-run ``HOME`` and ``GROK_HOME`` (DECISIONS #47).
+
+    ``<tmp>/.grok/`` holds one SYMLINK, ``auth.json`` -> the real login file, so grok still
+    authenticates but finds no ``config.toml``, MCP declarations, user plugins/hooks/agents or
+    ``~/.claude`` settings (``HOME`` moved). The link is never opened by this process. The dir
+    is deleted when the run ends. A grok that replaced the link with a real file or wrote another
+    ``auth*`` file (token refresh, T2.11) leaves a marker (``refresh_marker``) and a log line by
+    category only: names are listed, content is never read or copied.
+    """
+    base = isolate_env(env)
+    source = auth_source(env)
+    with tempfile.TemporaryDirectory(prefix="grok-", dir=_tmp_parent()) as home:
+        grok_home = Path(home) / ".grok"
+        grok_home.mkdir(mode=0o700)
+        linked = False
+        with contextlib.suppress(OSError):
+            (grok_home / "auth.json").symlink_to(source)
+            linked = True
+        try:
+            yield {**base, "HOME": home, "GROK_HOME": str(grok_home)}
+        finally:  # also on timeout / error paths
+            if _auth_refreshed(grok_home, linked):
+                restored = linked and _restore_auth(grok_home / "auth.json", source)
+                _record_refresh(restored)
+
+
+def _tmp_parent() -> str | None:
+    """``<fork home>/tmp`` (0700): same filesystem as the real ``~/.grok`` in the usual layout."""
+    try:
+        from tradingagents.fork.paths import fork_home
+
+        parent = fork_home() / "tmp"
+        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return str(parent)
+    except OSError:
+        return None
+
+
+def _restore_auth(new: Path, source: Path) -> bool:
+    """Atomic rename of a grok-written auth file over the real one. Never opens or copies it.
+
+    Mode is taken from the real file by ``stat`` (default 0600). False when it cannot be done
+    (cross-device, missing target dir, ...): the caller then only warns."""
+    try:
+        if new.is_symlink() or not new.is_file():
+            return False
+        try:
+            mode = source.stat().st_mode & 0o777
+        except OSError:
+            mode = 0o600
+        os.chmod(new, mode)
+        os.replace(new, source)
+        return True
+    except OSError:
+        return False
+
+
+REFRESH_CATEGORY = "grok_auth_refreshed_in_isolation"
+REFRESH_MARKER_NAME = "grok_auth_refreshed"
+REFRESH_MARKER_BODY = "refresh_in_isolation"
+
+
+def refresh_marker() -> Path:
+    """``<fork home>/state/grok_auth_refreshed``: ISO timestamp + a fixed word, nothing else."""
+    from tradingagents.fork.paths import fork_home
+
+    return fork_home() / "state" / REFRESH_MARKER_NAME
+
+
+def _auth_refreshed(grok_home: Path, linked: bool) -> bool:
+    """Did grok replace the auth link or add another ``auth*`` file? Names and lstat only."""
+    try:
+        link = grok_home / "auth.json"
+        if linked and not link.is_symlink():  # replaced by a real file (or removed)
+            return True
+        return any(
+            entry.name.startswith("auth") and entry.name != "auth.json"
+            for entry in os.scandir(grok_home)
+        )
+    except OSError:
+        return False
+
+
+def _record_refresh(restored: bool = False) -> None:
+    logger.warning("%s restored=%s", REFRESH_CATEGORY, restored)
+    try:
+        from datetime import UTC, datetime
+
+        marker = refresh_marker()
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(UTC).isoformat(timespec="seconds")
+        marker.write_text(f"{stamp}\n{REFRESH_MARKER_BODY}\n", encoding="utf-8")
+    except Exception:  # a failed marker must never fail the run
+        logger.warning("%s marker_write_failed", REFRESH_CATEGORY)
 
 
 def _text(content: Any) -> str:
@@ -124,18 +243,31 @@ def render_prompt(messages: list[BaseMessage]) -> str:
     return "\n\n".join(parts)
 
 
-def _classify(returncode: int, stderr: str, stdout: str) -> ProviderError:
-    """Typed error from a failed run. Keeps the category and return code only."""
+def classify_failure(returncode: int, stderr: str, stdout: str) -> ProviderError:
+    """Typed error from a failed run. Keeps the category and return code only.
+
+    Order: rate limit, auth, xAI capacity (``provider_capacity``: HTTP 5xx "at capacity" /
+    "overloaded" signals, so callers can tell it from a timeout), else ``cli_error``.
+    """
     blob = f"{stderr}\n{stdout}"
     if _RATE.search(blob):
         return ProviderRateLimited(returncode=returncode)
     if _AUTH.search(blob):
         return ProviderAuthError(returncode=returncode)
+    if is_capacity_text(blob):
+        return ProviderError("provider_capacity", returncode)
     return ProviderError("cli_error", returncode)
 
 
-def _json_in_text(text: str) -> Any:
-    """Parse a JSON object out of model text (bare, fenced, or surrounded by prose)."""
+def is_capacity_text(text: str) -> bool:
+    """Whether CLI output carries an xAI capacity/overload signal (never stored or returned)."""
+    return bool(_CAPACITY.search(text or ""))
+
+
+def json_in_text(text: str) -> Any:
+    """Parse a JSON object out of model text (bare, fenced, or surrounded by prose).
+
+    Raises ``ProviderError("invalid_output")`` when no candidate parses."""
     candidates = [text.strip()]
     fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S | re.I)
     if fence:
@@ -149,6 +281,11 @@ def _json_in_text(text: str) -> Any:
         except ValueError:
             continue
     raise ProviderError("invalid_output", 0)
+
+
+# Private names kept as aliases for existing importers.
+_classify = classify_failure
+_json_in_text = json_in_text
 
 
 def _usage(reply: dict) -> dict:
@@ -211,15 +348,16 @@ class ChatGrokBuild(BaseChatModel):
             failure: ProviderError | None = None
             done = None
             try:
-                done = subprocess.run(
-                    self.build_argv(prompt_path, schema),
-                    capture_output=True,
-                    text=True,
-                    timeout=self.timeout,
-                    cwd=cwd,
-                    stdin=subprocess.DEVNULL,
-                    env=isolate_env(os.environ),
-                )
+                with isolated_env(os.environ) as env:  # fresh HOME/GROK_HOME, auth symlink only
+                    done = subprocess.run(
+                        self.build_argv(prompt_path, schema),
+                        capture_output=True,
+                        text=True,
+                        timeout=self.timeout,
+                        cwd=cwd,
+                        stdin=subprocess.DEVNULL,
+                        env=env,
+                    )
             except subprocess.TimeoutExpired:
                 failure = ProviderError("timeout")
             except FileNotFoundError:

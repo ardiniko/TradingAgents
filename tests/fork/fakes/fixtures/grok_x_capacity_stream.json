@@ -1,0 +1,6 @@
+{"_unmeasured": true, "_stream": [
+  {"type": "tool_call", "toolCallId": "call_1", "status": "in_progress", "toolName": "x_keyword_search", "rawInput": {"query": "$NVDA"}},
+  {"type": "tool_call_update", "toolCallId": "call_1", "status": "completed", "rawOutput": {"name": "x_keyword_search"}},
+  {"type": "error", "message": "HTTP 503 service overloaded, try again"},
+  {"type": "end", "stopReason": "error", "num_turns": 1, "usage": {"input_tokens": 40, "output_tokens": 2, "reasoning_tokens": 0, "total_tokens": 42, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}
+]}

@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 48% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 100% of planned phases · ETA: ~36h agent time (≈5 overnight runs) · Current phase: follow-ups (Phases 0–5 released v0.1.0–v0.6.0)
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -115,10 +115,10 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
 - [x] T1.13 Gate fix: live smoke passes for real · slice D · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.10, T1.11, T1.12 · ETA 20m · attempts 0
   - Accept: after T1.10–T1.12 merge, `uv run pytest -m integration tests/integration/test_live_smoke.py -v` passes live once (green, not skipped). The raw pytest summary + fork_usage totals are saved to `docs/probes/2026-10-25-smoke-verified.md`, with no secrets. One live run; at most one rerun for an environment cause, recorded.
 
-## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: active
+## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: done (v0.3.0)
 Milestone: the sentiment analyst sees Grok X sentiment plus free retail data, degrades cleanly, respects look-ahead, picks analysts per asset class, and the `scan` command works.
 Gate: full + e2e green · tester runs `scan` + one live analysis and checks the report sections · advisor sign-off → tag v0.3.0
-- [ ] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
+- [x] T2.1 X sentiment fetch via Grok · slice A · owns: tradingagents/fork/sentiment/__init__.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/schemas.py, tests/fork/test_x_grok.py · deps: T1.4, T0.3 · ETA 1h30 · attempts 0
   - Accept: the argv is `grok --prompt-file <tmp> --output-format streaming-json --max-turns 6 --disallowed-tools <every non-X tool>`, with the default permission mode and an empty temp cwd (MISTAKES #13, #14, #17; `-p` can't be combined with `--prompt-file`, T1.4).
   - Accept (fail-open guard, advisor gate 1): a denylist fails open when a grok update adds a tool. So the X fetch runs only when `grok --version` equals the version tested for this denylist (constant shared with doctor); any other version → `unavailable: untested_cli_version` (degraded), no call. Before trying a denylist, re-probe the allowlist forms once (≤2 live calls) to check whether any `--tools` value now keeps X search; prefer an allowlist if one works.
     - The denylist covers both `run_terminal_cmd` and `run_terminal_command`, plus write, search_replace, read_file, list_dir, grep, glob, web_search, web_fetch, open_page*, Agent/spawn_subagent, scheduler_*, workflow, monitor, use_tool, search_tool, image_* and *_to_video.
@@ -134,93 +134,169 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: `is_historical(trade_date)` → returns the `withheld` sentinel without calling grok.
   - Accept: auth, rate-limit or timeout errors → return the `unavailable` sentinel with a reason; never raise into the graph.
   - Accept: posts are wrapped as quoted data in the downstream prompt (test asserts the delimiter is present and instruction-like text inside is not executed as a prompt section).
-- [ ] T2.2 Free retail sources: ApeWisdom + StockTwits + Reddit RSS + cashtag mapping · slice B · owns: tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/sentiment/retail.py, tradingagents/fork/sentiment/symbols.py, tests/fork/test_retail.py, tests/fork/test_symbols_cashtag.py · deps: T0.1 · ETA 1h30 · attempts 0
+- [x] T2.2 Free retail sources: ApeWisdom + StockTwits + Reddit RSS + cashtag mapping · slice B · owns: tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/sentiment/retail.py, tradingagents/fork/sentiment/symbols.py, tests/fork/test_retail.py, tests/fork/test_symbols_cashtag.py · deps: T0.1 · ETA 1h30 · attempts 0
   - Accept: the ApeWisdom client (`all-stocks`/`all-crypto` filters, rank, mentions, mentions_24h_ago, upvotes) has a 10s timeout and 1 retry, and returns the `unavailable` sentinel on failure. It is live-only (`withheld` for historical dates).
   - Accept: `retail.collect(symbol, date)` combines the upstream StockTwits and Reddit vendors (imported, not copied) with ApeWisdom into one dated summary.
   - Accept: `symbols.cashtag()` is table-tested: AAPL→$AAPL, BTC-USD→$BTC, ETH-USD→$ETH, SPY→$SPY, VOD.L→None unless mapped in config.
-- [ ] T2.3 Sentiment analyst hook + degraded flags · slice A · owns: tradingagents/agents/analysts/sentiment_analyst.py (one hook), tradingagents/fork/sentiment/collect.py, tests/fork/test_sentiment_hook.py, tests/e2e/test_sentiment_e2e.py · deps: T2.1, T2.2 · ETA 1h15 · attempts 0
+- [x] T2.3 Sentiment analyst hook + degraded flags · slice A · owns: tradingagents/agents/analysts/sentiment_analyst.py (one hook), tradingagents/fork/sentiment/collect.py, tests/fork/test_sentiment_hook.py, tests/e2e/test_sentiment_e2e.py · deps: T2.1, T2.2 · ETA 1h15 · attempts 0
   - Accept: with the fork enabled, the sentiment prompt carries X + retail blocks with source and timestamps. Without fork config, the upstream prompt is byte-identical (snapshot test).
   - Accept: if Grok is unavailable, the run completes, the state has `degraded: ["grok_unavailable"]`, and the sentiment report states it.
   - Accept: for a historical date, the report states that live social data was withheld.
-- [ ] T2.4 Analysts chosen per asset class · slice C · owns: tradingagents/fork/asset_class.py, tradingagents/fork/roles.py, tests/fork/test_asset_class.py, tests/e2e/test_crypto_e2e.py · deps: T1.2 · ETA 1h · attempts 0
+- [x] T2.4 Analysts chosen per asset class · slice C · owns: tradingagents/fork/asset_class.py, tradingagents/fork/roles.py, tests/fork/test_asset_class.py, tests/e2e/test_crypto_e2e.py · deps: T1.2 · ETA 1h · attempts 0
   - Accept: `classify()` → `us_equity|us_etf|crypto|non_us_equity`, from the Yahoo quoteType/suffix (fixture-tested) and cached.
   - Accept: crypto gets analysts [market, sentiment, news]; the others get all four. A config override is possible.
   - Accept: an offline E2E for BTC-USD runs without the fundamentals analyst and benchmarks against BTC-USD.
-- [ ] T2.5 `tradingagents scan` + run lock · slice D · owns: tradingagents/fork/scan.py, tradingagents/fork/lock.py, tradingagents/fork/cli.py, tests/fork/test_scan.py, tests/fork/test_lock.py · deps: T2.1, T2.2 · ETA 1h30 · attempts 0
+- [x] T2.5 `tradingagents scan` + run lock · slice D · owns: tradingagents/fork/scan.py, tradingagents/fork/lock.py, tradingagents/fork/cli.py, tests/fork/test_scan.py, tests/fork/test_lock.py · deps: T2.1, T2.2 · ETA 1h30 · attempts 0
   - Accept: the scan merges ApeWisdom top (stocks + crypto) and StockTwits trending, plus one Grok X-buzz call (trending cashtags + narratives, JSON schema) when available. It ranks by normalised mention delta and writes JSON + markdown to `<fork home>/scans/`. `--top N` defaults to 15.
   - Accept: with Grok down, a scan is still produced with `degraded: true`.
   - Accept: `--analyze-top K` runs analyses sequentially for the top K symbols not in the watchlist.
   - Accept: the global file lock `<fork home>/run.lock` (fcntl) makes a second holder fail fast with `AlreadyRunning`.
-- [ ] T2.6 Phase 1 should-fixes: doctor grok probes isolated + ChatGPT retries pinned · slice E · owns: tradingagents/fork/doctor.py, tradingagents/fork/providers/registry.py, tests/fork/test_phase1_followups.py · deps: — · ETA 30m · attempts 0
+- [x] T2.6 Phase 1 should-fixes: doctor grok probes isolated + ChatGPT retries pinned · slice E · owns: tradingagents/fork/doctor.py, tradingagents/fork/providers/registry.py, tests/fork/test_phase1_followups.py · deps: — · ETA 30m · attempts 0
   - Accept: `doctor.scrubbed_env("grok")` returns `grok_build.isolate_env(environ)`, so the `--version`/`models` probes run with the same isolated env as the app (advisor gate 1 round 2). Test asserts the GROK_* isolation switches are present in the probe env.
   - Accept: the fork-built ChatGPT client (registry `chatgpt` factory) has its SDK `max_retries` pinned to 0 when the fork is on, so a 429 reaches the fallback chain without SDK backoff delays. Upstream's own retry settings are untouched when the fork is off. Check where upstream passes `max_retries` (TRADINGAGENTS_LLM_MAX_RETRIES) and document it. Test both.
+- [x] T2.7 X fetch live verification + T2.1 leftovers · slice F · owns: tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/providers/grok_build.py, tests/fork/test_x_grok_followups.py, tests/integration/test_x_live.py, docs/probes/** (new files only) · deps: T2.1 · ETA 45m · attempts 0
+  - Accept: `x_grok` no longer imports private `grok_build` helpers (`_NO_TOOL`, `_classify`, `_json_in_text`). They become public, documented functions in grok_build, and existing tests stay green.
+  - Accept: usage (tokens, wall ms) is captured on every X fetch, including rejected or unavailable runs, and exposed on the result for T3.2 accounting.
+  - Accept: the `-m integration` test `tests/integration/test_x_live.py` (a) makes one live X fetch for NVDA and asserts `status ok` with ≥1 completed `x_*` tool call, which verifies the T2.1 `tools_unverified()` fix live; (b) asserts the stream shows no non-`x_*` tool call. Run once (≤2 live calls including one retry on an xAI 5xx "capacity" error, MISTAKES #18) and record wall ms/tokens/outcome in `docs/probes/2026-10-25-xfetch-verified.md`, with no post text.
+  - Accept: xAI capacity errors (HTTP 5xx in grok logs or stream) map to `unavailable: provider_capacity`, not timeout, when detectable from the stream or stderr. Unit test with a fixture.
+- [x] T2.8 Scan/X consolidation + unknown asset class · slice A · owns: tradingagents/fork/scan.py, tradingagents/fork/lock.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/asset_class.py, tests/fork/test_scan_consolidation.py · deps: T2.5, T2.7 · ETA 45m · attempts 0
+  - Accept: scan.py's private `completed_tools()` workaround is removed. The scan uses x_grok's fixed `parse_stream` (rawOutput.name authoritative, T2.7) through one shared public function, so there is a single implementation of "which tools ran". Existing scan + X tests stay green, including the live-shape fixture (`toolName: "X search:"`).
+  - Accept: `lock.fork_home()` and `x_grok.fork_home()` become one shared helper (e.g. `tradingagents/fork/paths.py`, owned here). The scan no longer imports private `apewisdom._page`/`_Failure`; apewisdom exposes public equivalents and keeps aliases.
+  - Accept: `asset_class.classify()` returns `unknown` for a symbol the lookup can't resolve and that isn't a known crypto base (e.g. X-only tickers like ZEC, HYPE). `scan --analyze-top` skips `unknown` symbols with a logged note. Tests cover it.
+  - Accept: the X-buzz call records usage/wall_ms the same way the X fetch does (≈207 s, ≈153k tokens measured live, DECISIONS #44).
+- [x] T2.9 Gate-2 fix: complete usage accounting (X fetch + structured retries) · slice A · owns: tradingagents/fork/usage.py, tradingagents/fork/sentiment/collect.py (additive), tradingagents/fork/fallback.py (additive), tests/fork/test_usage_complete.py · deps: T2.3 · ETA 45m · attempts 0 · (branch phase/2-sentiment)
+  - Accept: fork_usage.json (and so role_calls) gets an `x_fetch` entry (provider grok_build, model, calls 1, tokens from the X fetch usage, wall_ms, status) on every run where the sentiment node tried an X fetch, including unavailable/rejected ones. Withheld or skipped fetches are not counted.
+  - Accept: every underlying model call is counted, including upstream's structured-output timeout plus free-text retry (`agents/structured.py` fallback) and any LangChain-internal retry. A role's `calls` equals the number of provider invocations; tested with a fake model that fails structured once and succeeds on free text (2 calls).
+  - Accept: totals include x_fetch. Existing usage tests stay green.
+  - Accept (gate-2 add): `report_note` carries numbers/categories only, with no Grok themes or other model/post text, and the historical note says the "fork live feeds" were withheld.
+- [x] T2.10 Gate-2 fix: Grok X-fetch hardening · slice B · owns: tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/providers/grok_build.py, tradingagents/fork/sentiment/retail.py, tests/fork/test_x_hardening.py · deps: T2.8 · ETA 1h · attempts 0 · (branch phase/3-daily; phase 2 fixes land on the integration line, DECISIONS #46)
+  - Accept: config isolation. Grok runs with `HOME` (and `GROK_HOME`) set to a per-run temp dir whose `.grok/` holds only a **symlink** to the real auth file. The file is never opened, read or copied by the fork, so MISTAKES #4 still holds. That keeps `~/.claude/settings.json`, Claude agents, user plugins/hooks, `config.toml` and MCP declarations out of the session. Prove it with `grok inspect` in that env plus ≤2 live X fetches (MISTAKES #18) that still authenticate and run X search. If auth breaks that way, fall back to a preflight that refuses the X fetch (`unavailable: mcp_declared`) whenever `grok mcp list` / inspect shows any MCP server or plugin hook, and record which path was taken.
+  - Accept: `completed_tool_names` treats every `toolCallId` seen in the stream as foreign unless it completes with an `x_*` `rawOutput.name`. A started/failed/never-completed non-X call → `tools_unverified`. Tests cover started-only, failed and completed cases.
+  - Accept: the version-pin cache is keyed on `(path, st_ino, st_mtime)`, so a replaced binary is re-checked. Record in the probe doc whether grok self-updates.
+  - Accept: `retail._quote` reuses x_grok's quoting (ASCII-escaped JSON, `<`/`>` escaped), so a Reddit title can't forge `<end_of_*>` markers. Test it.
+  - Accept: `run_cli` launches with `start_new_session=True`, and on timeout kills the whole process group (TERM, grace, KILL). A grandchild test covers it.
 
-## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: todo
+## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: done (v0.4.0)
 Milestone: the weekday timer runs the scan + watchlist, records every decision, and writes a digest. Lean profile measured.
 Gate: full + e2e green · tester runs `tradingagents daily` live once and reviews the digest · advisor sign-off → tag v0.4.0
-- [ ] T3.1 Decision-log store (SQLite, append-only) · slice A · owns: tradingagents/fork/store/**, tests/fork/test_store.py · deps: T1.6 · ETA 1h30 · attempts 0
+- [x] T3.1 Decision-log store (SQLite, append-only) · slice A · owns: tradingagents/fork/store/**, tests/fork/test_store.py · deps: T1.6 · ETA 1h30 · attempts 0
   - Accept: numbered migrations create the ARCHITECTURE schema idempotently, in WAL mode. SQL triggers reject UPDATE/DELETE on `decisions` (tested).
   - Accept: a typed API writes runs, decisions, role_calls, x_payloads and scans, and reads the recent runs and ticker history.
-- [ ] T3.2 Record every analysis · slice A · owns: tradingagents/fork/recorder.py, tradingagents/graph/trading_graph.py (one post-propagate hook), tests/fork/test_recorder.py, tests/e2e/test_recording_e2e.py · deps: T3.1, T2.3 · ETA 1h · attempts 0
+- [x] T3.2 Record every analysis · slice A · owns: tradingagents/fork/recorder.py, tradingagents/graph/trading_graph.py (one post-propagate hook), tests/fork/test_recorder.py, tests/e2e/test_recording_e2e.py · deps: T3.1, T2.3 · ETA 1h · attempts 0
   - Accept: every analysis path (CLI, scan-promoted, daily, dashboard job) writes its run/decision/role_calls/x_payload rows. `inputs_hash` is sha256 of the canonical prefetched inputs.
   - Accept: `fork_usage.json` data lands in `role_calls`. A recorder failure never fails the analysis (it is logged instead).
-- [ ] T3.3 Doctor-before-daily health snapshot · slice B · owns: tradingagents/fork/health.py, tests/fork/test_health.py · deps: T1.5, T3.1 · ETA 45m · attempts 0
+- [x] T3.3 Doctor-before-daily health snapshot · slice B · owns: tradingagents/fork/health.py, tests/fork/test_health.py · deps: T1.5, T3.1 · ETA 45m · attempts 0
   - Accept: `health.snapshot()` stores, per subscription, ok/expires_at in the DB, and flags a Grok expiry ≤48h. An invalid Grok login yields `grok_ok=false` without raising.
-- [ ] T3.4 systemd user timer + installer · slice C · owns: scripts/systemd/tradingagents-daily.service, scripts/systemd/tradingagents-daily.timer, scripts/install-timer.sh, tests/fork/test_systemd_units.py · deps: — · ETA 45m · attempts 0
+- [x] T3.4 systemd user timer + installer · slice C · owns: scripts/systemd/tradingagents-daily.service, scripts/systemd/tradingagents-daily.timer, scripts/install-timer.sh, tests/fork/test_systemd_units.py · deps: — · ETA 45m · attempts 0
   - Accept: the timer has `OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York` and `Persistent=true`. The service runs `uv run --project <repo> tradingagents daily` with `TRADINGAGENTS_NO_UPDATE_CHECK=1`.
   - Accept: `systemd-analyze calendar` validates the schedule (the test skips if it is unavailable).
   - Accept: the installer is idempotent, supports `--uninstall` and prints the next trigger. Tests never enable the units.
-- [ ] T3.5 Watchlist + `tradingagents daily` + digest · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/cli.py, examples/watchlist.example.toml, pyproject.toml, uv.lock, tests/fork/test_daily.py, tests/fork/test_digest.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0
+- [x] T3.5 Watchlist + `tradingagents daily` + digest + lean profile · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/watchlist.py, tradingagents/fork/digest.py, tradingagents/fork/profiles.py, tradingagents/fork/cli.py, tradingagents/fork/scan.py (watchlist reader → watchlist.py; analyze-top env), examples/watchlist.example.toml, tests/fork/test_daily.py, tests/fork/test_digest.py, tests/fork/test_profiles.py · deps: T2.5, T3.2, T3.3 · ETA 2h · attempts 0 · (deps already added to pyproject by main: exchange-calendars)
+  - Accept: `profiles.py`: `lean` (debate rounds 1, risk rounds 1, max tool rounds 8) is the default for daily, and `full` = upstream defaults, expressed as the env overrides the CLI child gets. Same-day prefetched data is reused: the X cache is per (symbol, date), and upstream's data cache dir is shared.
+  - Accept: daily creates a parent `runs` row (kind=daily, trigger=timer|cli) and passes `TRADINGAGENTS_RUN_ID` + `TRADINGAGENTS_RUN_TRIGGER` to every analysis child, so the recorder attaches (T3.2). It also stores the scan and digest rows, takes `health.snapshot()` BEFORE taking the run lock (T3.3 note), and records per-ticker outcomes.
   - Accept: reads `<fork home>/watchlist.toml` (warns above 10 symbols). Weekends and NYSE holidays → "market closed", exit 0 (`exchange_calendars`; test 2026-11-26).
   - Accept: every analysis that `daily`, `scan --analyze-top` or a dashboard job starts passes `--analysts` explicitly, along with every other value the CLI would otherwise prompt for. A test runs with stdin closed and asserts no prompt or hang (DECISIONS #33).
   - Accept: order of work: health snapshot → scan → tickers in sequence, under the run lock. A second instance exits 3 with "already running".
   - Accept: one ticker's failure doesn't stop the rest. The run status is ok/degraded/failed.
   - Accept: the digest is written to `<fork home>/digests/YYYY-MM-DD.md` + `.html` (escaped). It holds rating, one-line thesis, change vs the previous decision, degraded flags, and calls/tokens/time per provider.
-- [ ] T3.6 Quota-lean profile + measured budget · slice D · owns: tradingagents/fork/profiles.py, tests/fork/test_profiles.py, docs/probes/** · deps: T1.7, T3.2 · ETA 1h · attempts 0
-  - Accept: the `lean` profile is the default for daily: debate rounds 1, risk rounds 1, max tool rounds 8, and prefetched data reused within a day. `full` = upstream defaults.
-  - Accept: a live lean run of 2 tickers (`-m integration`) is recorded in docs/probes. It confirms ≤10 min median per ticker and that Opus is used only for the PM.
-- [?] T3.7 Owner enables the daily timer · slice — · owns: — · deps: T3.4, T3.5 · ETA 5m (owner) · attempts 0
-  - Accept: the owner reviews one manual `tradingagents daily` digest, then runs `scripts/install-timer.sh`. `systemctl --user list-timers` then shows the next run.
+- [x] T3.6 Measured lean budget (live) · slice D · owns: tests/integration/test_daily_live.py, docs/probes/** · deps: T3.5 · ETA 45m · attempts 0
+  - Accept: a live lean `tradingagents daily` on a 2-ticker temp watchlist (`-m integration`, tmp fork home + tmp DB) is recorded in docs/probes. It confirms ≤10 min median per ticker, that Opus is used only for the PM, and that the digest + DB rows exist. (Profile code moved into T3.5.)
+- [x] T3.7 Enable the daily timer after a green manual daily run (owner authorised 2026-10-25, DECISIONS #45) · slice — · owns: — · deps: T3.4, T3.5 · ETA 15m · attempts 0
+  - Accept: one manual `tradingagents daily` run on the owner's starter watchlist (`~/.tradingagents/fork/watchlist.toml`: SPY, QQQ, NVDA, AAPL, MSFT, TSLA, AMZN, BTC-USD, ETH-USD) completes with a digest. Main then runs `scripts/install-timer.sh`, and `systemctl --user list-timers` shows the next run (Mon 08:00 America/New_York). Evidence goes to docs/probes/.
+- [x] T3.8 Gate-3 fix: daily robustness · slice A · owns: tradingagents/fork/daily.py, tradingagents/fork/scan.py, tests/fork/test_t38_daily_robustness.py · deps: T3.5 · ETA 1h · attempts 0
+  - Accept: a SIGTERM handler, so a cancelled run row and its child group are cleaned up; per-day idempotency (an ok/degraded run for the date → exit 0 unless --force); a daily deadline (default 3h30m) that still writes the digest; stale running runs/jobs marked failed; a bounded lock wait for timer runs (20 min); `run_group` kills the group after a normal exit too (DECISIONS #50).
+- [x] T3.9 Gate-3 fix: CLI safety, migration backup, release-worktree unit · slice B · owns: cli/main.py (seam), tradingagents/fork/store/db.py, scripts/systemd/tradingagents-daily.service, scripts/install-timer.sh, tests/fork/test_systemd_units.py, tests/fork/test_t39_cli_safety.py · deps: T3.4 · ETA 1h · attempts 0
+  - Accept: Typer `pretty_exceptions_show_locals=False`; a SIGTERM handler in the analysis CLI entry; `conn.backup()` before any migration at version ≥1 (3 newest kept); ExecStart `uv run --no-sync`; the installer refuses when `.env` or `.venv` is missing (DECISIONS #50).
+- [x] T3.10 Release worktree for the timer (main, ops) · slice — · owns: — · deps: T3.8, T3.9 · ETA 20m · attempts 0
+  - Accept: a detached worktree at the Phase 3 release tag under `~/.tradingagents/release/` (outside the dev repo's working tree), `.env` symlinked, `uv sync --frozen` run, the timer reinstalled from it (WorkingDirectory/ExecStart point at the release worktree), and the `systemd-run` doctor proof repeated from it. RUNBOOK documents how to roll the release forward.
 
-## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: todo
-Milestone: a localhost dashboard showing runs, decisions, reports, scans and health, and triggering jobs through a single-worker queue.
+## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: done (v0.5.0)
+Milestone: a localhost **dark trading-terminal** dashboard (owner choice, DECISIONS #45) showing every piece of data the fork collects: runs, decisions, reports, scans, X/retail sentiment, price charts with decision markers, per-provider usage and quota, health. It triggers jobs through a single-worker queue.
 Gate: full + e2e (CLI + web) green · tester click-through with screenshots in docs/screenshots/phase-4/ · advisor sign-off (security) → tag v0.5.0
-- [ ] T4.1 Dashboard skeleton + pytest-playwright wiring · slice A · owns: tradingagents/fork/dashboard/__init__.py, tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/base.html, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/**, tradingagents/fork/cli.py, pyproject.toml, uv.lock, tests/e2e/web/conftest.py, tests/e2e/web/test_home.py, .claude/factory.json · deps: T3.1, T3.3 · ETA 1h30 · attempts 0
+Design rules for every T4.x: a dense dark terminal look, using the builder's frontend-design skill:
+- **Colour and type:** monospace numerals, rating badges coloured by meaning (Buy/Overweight green, Hold amber, Sell/Underweight red), and `prefers-reduced-motion` respected.
+- **Assets:** every asset (htmx, chart lib, fonts) vendored with its licence; no CDN and no external requests.
+- **Responsiveness:** responsive down to 1280px and readable at 1920px.
+- **Page states:** every page has empty, loading and error states.
+- **Components:** shared components (cards, badges, tables, sparklines) live in `templates/_components.html` and `static/app.css`.
+- [x] T4.1 Dashboard skeleton + design system + pytest-playwright wiring · slice A · owns: tradingagents/fork/dashboard/__init__.py, tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/base.html, tradingagents/fork/dashboard/templates/_components.html, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/**, tradingagents/fork/dashboard/cli.py, tradingagents/fork/dashboard/__main__.py, tests/e2e/web/conftest.py, tests/e2e/web/test_home.py, .claude/factory.json · deps: T3.1, T3.3 · ETA 1h30 · attempts 0 · (stacked on phase/3-daily; deps fastapi/jinja2/uvicorn/python-multipart/pytest-playwright already in pyproject; main wires `dashboard.cli.register(app)` into fork/cli.py after T3.5 merges)
+  - Accept: the home page is a terminal-style overview:
+    - a health strip: 3 subscriptions, Grok expiry, last daily run, run lock state;
+    - today's watchlist cards: symbol, latest rating badge, 1-line thesis, sparkline, degraded flag;
+    - the latest scan's top 5;
+    - recent runs.
+    - Shared components and a dark design system are in place (see Design rules).
   - Accept: `tradingagents dashboard` serves on 127.0.0.1:8765 and refuses non-loopback hosts. `/` renders the health banner + recent runs from a seeded DB.
   - Accept: pytest-playwright runs with `--browser-channel chrome` (system Chrome, headless). The server runs on a free port with a seeded tmp DB. A screenshot is saved to `docs/screenshots/phase-4/home.png`.
   - Accept: htmx is vendored with its version + licence header. A test asserts the page makes no non-localhost requests.
   - Accept: factory.json changes: `app.start`/`app.url` point at the dashboard, and the `e2e` command runs the CLI and web e2e together.
-- [ ] T4.2 Runs, run detail, ticker history pages · slice B · owns: tradingagents/fork/dashboard/routes/runs.py, tradingagents/fork/dashboard/templates/runs.html, tradingagents/fork/dashboard/templates/run.html, tradingagents/fork/dashboard/templates/ticker.html, tests/fork/test_dash_runs.py, tests/e2e/web/test_runs.py · deps: T4.1 · ETA 1h30 · attempts 0
+- [x] T4.2 Runs, run detail, ticker history pages · slice B · owns: tradingagents/fork/dashboard/routes/runs.py, tradingagents/fork/dashboard/templates/runs.html, tradingagents/fork/dashboard/templates/run.html, tradingagents/fork/dashboard/templates/ticker.html, tests/fork/test_dash_runs.py, tests/e2e/web/test_runs.py · deps: T4.1 · ETA 1h30 · attempts 0
   - Accept: the runs list shows status/duration/degraded badges. Run detail shows decisions plus role calls (provider/model/tokens/time). The ticker page shows the decision history.
   - Accept: all DB text is autoescaped (XSS test with a `<script>` thesis).
-- [ ] T4.3 Report viewer · slice C · owns: tradingagents/fork/dashboard/routes/reports.py, tradingagents/fork/dashboard/templates/report.html, tests/fork/test_dash_reports.py, tests/e2e/web/test_reports.py · deps: T4.1 · ETA 1h · attempts 0
+- [x] T4.3 Report viewer · slice C · owns: tradingagents/fork/dashboard/routes/reports.py, tradingagents/fork/dashboard/templates/report.html, tests/fork/test_dash_reports.py, tests/e2e/web/test_reports.py · deps: T4.1 · ETA 1h · attempts 0
   - Accept: serves files only from inside the results dir. `../`, absolute paths, encoded traversal and symlink escapes → 404 (unit tests).
   - Accept: report HTML is served with CSP `script-src 'none'`.
-- [ ] T4.4 Scans + health pages · slice D · owns: tradingagents/fork/dashboard/routes/scans.py, tradingagents/fork/dashboard/routes/health.py, tradingagents/fork/dashboard/templates/scans.html, tradingagents/fork/dashboard/templates/health.html, tests/fork/test_dash_scans.py, tests/e2e/web/test_scans_health.py · deps: T4.1 · ETA 1h · attempts 0
+- [x] T4.4 Scans + health pages · slice D · owns: tradingagents/fork/dashboard/routes/scans.py, tradingagents/fork/dashboard/routes/health.py, tradingagents/fork/dashboard/templates/scans.html, tradingagents/fork/dashboard/templates/health.html, tests/fork/test_dash_scans.py, tests/e2e/web/test_scans_health.py · deps: T4.1 · ETA 1h · attempts 0
   - Accept: the scans list + detail show sources and the degraded flag. `/api/health` returns JSON. The banner warns when Grok expires within 48h (seeded) and when the last daily run is older than one trading day.
-- [ ] T4.5 Job queue + trigger runs from the browser · slice E · owns: tradingagents/fork/jobs.py, tradingagents/fork/dashboard/routes/jobs.py, tradingagents/fork/dashboard/templates/jobs.html, tests/fork/test_jobs.py, tests/e2e/web/test_jobs.py · deps: T4.1, T3.5 · ETA 2h · attempts 0
+- [x] T4.5 Job queue + trigger runs from the browser · slice E · owns: tradingagents/fork/jobs.py, tradingagents/fork/dashboard/routes/jobs.py, tradingagents/fork/dashboard/templates/jobs.html, tests/fork/test_jobs.py, tests/e2e/web/test_jobs.py · deps: T4.1, T3.5 · ETA 2h · attempts 0
   - Accept: `POST /jobs` validates its input: ticker `^[A-Z0-9.^=-]{1,15}$`, ISO date ≤ today, kind ∈ analysis|scan|daily. A foreign Origin/Host → 403.
   - Accept: a single worker runs each job as a CLI subprocess under the shared run lock. Jobs stay queued while the timer holds the lock. Progress shows via HTMX polling of the log tail.
   - Accept: cancelling a queued job → cancelled. Cancelling a running job → SIGTERM + cancelled. On restart, orphaned `running` jobs are marked failed.
   - Accept: a web E2E triggers an offline analysis (fake CLIs + fixtures) and sees it complete.
+- [x] T4.6 Ticker deep-dive: price chart with decision markers + sentiment panels · slice F · owns: tradingagents/fork/dashboard/routes/ticker_detail.py, tradingagents/fork/dashboard/templates/ticker_detail.html, tradingagents/fork/dashboard/static/vendor/lightweight-charts*, tradingagents/fork/dashboard/static/ticker.js, tradingagents/fork/dashboard/prices.py, tests/fork/test_dash_ticker_detail.py, tests/e2e/web/test_ticker_detail.py · deps: T4.2 · ETA 1h30 · attempts 0
+  - Accept: `/tickers/{symbol}/detail` shows these panels:
+    - a candlestick chart from cached OHLCV (upstream data cache or yfinance through a server-side fetch, cached on disk, never from the browser), with markers at each decision date coloured by rating;
+    - the X sentiment panel: score gauge, volume trend, themes, notable posts as escaped text + links with `rel="noopener noreferrer"`;
+    - the retail panel: StockTwits, Reddit and ApeWisdom rank/Δ;
+    - per-role decision breakdown: research manager, trader, PM rationale excerpts;
+    - forward-score chips once T5.1 exists. Hidden gracefully until then.
+  - Accept: the chart library is vendored (TradingView lightweight-charts, Apache-2.0, licence file kept). The page works with JS off for everything except the chart, which falls back to a table. Price-fetch failure → panel error state, not a 500.
+- [x] T4.7 Usage, quota & providers page · slice G · owns: tradingagents/fork/dashboard/routes/usage.py, tradingagents/fork/dashboard/templates/usage.html, tests/fork/test_dash_usage.py, tests/e2e/web/test_usage.py · deps: T4.1, T3.2 · ETA 1h · attempts 0
+  - Accept: `/usage` shows per day and per provider (chatgpt, claude_code, grok_build, grok X fetch/buzz): calls, tokens in/out, wall time, fallbacks, failures by category. It has a 14-day sparkline per provider and the role → provider/model map in effect (from the fork config). Data comes from role_calls + x_payloads + scans in the decision DB. Empty state when no data.
+- [x] T4.8 Home + cross-page polish · slice H · owns: tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/app.css, tests/e2e/web/conftest.py, tests/fork/test_dash_app.py, tests/e2e/web/test_home.py · deps: T4.4, T4.6 · ETA 1h · attempts 0
+  - Accept: the home banner uses `routes.health.health_banner`, so `_health_view` and the T4.4 panel logic aren't duplicated. Watchlist cards show real sparklines from T4.6's price helper (last 30 sessions, server-side SVG), and cards link to `/tickers/{s}/detail`. Home shows today's digest link when one exists.
+  - Accept: e2e screenshots are written only when `UPDATE_SCREENSHOTS=1`; otherwise they go to tmp. A normal e2e run must leave the git tree clean (currently every run rewrites docs/screenshots/phase-4/*.png).
+  - Accept: a nav entry or link exists for every page (Reports, Jobs, Accuracy placeholder until T5.2). A visual pass at 1280 and 1920 shows no overflow or contrast issue, using the frontend-design skill.
 
-## Phase 5 — Forward scoring, A/B & upstream sync · branch phase/5-scoring · ETA 5h · status: todo
+## Phase 5 — Forward scoring, A/B & upstream sync · branch phase/5-scoring · ETA 5h · status: done (v0.6.0)
 Milestone: decisions are scored honestly forward, providers are compared on the final call, and upstream releases can be pulled in safely.
 Gate: full + e2e green · tester screenshots of the accuracy page · advisor sign-off → tag v0.6.0
-- [ ] T5.1 Settlement engine + `tradingagents settle` · slice A · owns: tradingagents/fork/scoring.py, tradingagents/fork/cli.py, tradingagents/fork/daily.py, tests/fork/test_scoring.py · deps: T3.5 · ETA 1h30 · attempts 0
+- [x] T5.1 Settlement engine + `tradingagents settle` · slice A · owns: tradingagents/fork/scoring.py, tradingagents/fork/cli.py, tradingagents/fork/daily.py, tests/fork/test_scoring.py · deps: T3.5 · ETA 1h30 · attempts 0
   - Accept: settles decisions older than h ∈ {1,5,20} trading days (exchange calendar; calendar days for crypto). Each settlement records ret, bench_ret (SPY / regional index / BTC-USD), excess and hit:
     - Buy/Overweight → hit if excess > 0;
     - Sell/Underweight → hit if excess < 0;
     - Hold → hit if |excess| < 1%.
   - Accept: settlement is idempotent and uses only prices dated ≤ the settle date (fixture tests). Daily runs `settle` first.
-- [ ] T5.2 Accuracy page · slice B · owns: tradingagents/fork/dashboard/routes/accuracy.py, tradingagents/fork/dashboard/templates/accuracy.html, tests/fork/test_dash_accuracy.py, tests/e2e/web/test_accuracy.py · deps: T5.1, T4.1 · ETA 1h · attempts 0
+- [x] T5.2 Accuracy page · slice B · owns: tradingagents/fork/dashboard/routes/accuracy.py, tradingagents/fork/dashboard/templates/accuracy.html, tests/fork/test_dash_accuracy.py, tests/e2e/web/test_accuracy.py · deps: T5.1, T4.1 · ETA 1h · attempts 0
   - Accept: shows hit-rate + mean excess by PM provider, asset class and horizon, with n. Groups with n<20 are labelled "not significant". Any historical backtest is labelled "contaminated: model knows the future".
-- [ ] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
+- [x] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
   - Accept: config `shadow.portfolio_manager = "chatgpt:deep"` (off by default) re-runs only the PM step on the alternate provider with identical inputs. It records a decision with `shadow=1` that is never shown as the main call; the accuracy page compares them.
-- [ ] T5.4 Upstream sync script · slice D · owns: scripts/sync-upstream.sh, tests/fork/test_sync_upstream.py · deps: — · ETA 45m · attempts 0
+- [x] T5.4 Upstream sync script · slice D · owns: scripts/sync-upstream.sh, tests/fork/test_sync_upstream.py · deps: — · ETA 45m · attempts 0
   - Accept: the script:
     - fetches upstream with `--no-tags`;
     - creates `sync/upstream-<date>` from develop;
     - merges upstream/main, runs full + e2e, and prints a conflict summary;
     - never pushes and never touches main.
   - Accept: tested against a temp git repo.
+- [x] T4.9 Real-data fixes: report-view CSP, dead report links, integration-test isolation, deadline clock · slice A · owns: dashboard routes/reports.py + report.html, routes/ticker_detail.py + ticker_detail.html, tradingagents/fork/daily.py, tests/integration/conftest.py, tests/fork/test_t49_fixes.py · deps: T4.8 · ETA 1h · attempts 0 · (branch phase/5-scoring)
+  - Accept: zero CSP console violations on report pages (original HTML only in a sandboxed iframe); report links only render when resolvable, and an unresolvable decision gets a styled 200 page; integration tests are isolated from the real fork DB/home; the deadline clock starts at the top of `run()`.
+- [x] T5.5 Self-benchmark scoring → CASH · slice B · owns: tradingagents/fork/scoring.py, tests/fork/test_scoring_selfbench.py · deps: T5.1 · ETA 30m · attempts 0
+  - Accept: when the benchmark equals the symbol (e.g. BTC-USD, SPY), score against cash (bench_ticker CASH, bench_ret 0, excess = ret); tests for BTC Underweight falling = hit and SPY Overweight rising = hit.
+- [x] T5.6 Gate-5 fix: honest settlement timing · slice A · owns: tradingagents/fork/scoring.py, tradingagents/fork/shadow.py (decided_at passthrough), tests/fork/test_scoring_honest.py · deps: T5.5 · ETA 1h · attempts 0
+  - Accept: entry = the first close strictly after decided_at (XNYS 16:00 NY, crypto 00:00 UTC, non-US first weekday close); horizons count from the entry; exact close dates for US/crypto; ≤5d staleness only for entry/non-US; future as_of rejected (exit 2); Hold band base×√h (1% eq/ETF, 3% crypto) (DECISIONS #52).
+- [x] T5.7 Gate-5 fix: accuracy attribution + paired A/B + shadow isolation + recorder order · slice B · owns: dashboard routes/accuracy.py + accuracy.html, tradingagents/fork/store/api.py, tradingagents/fork/recorder.py, tests/fork/test_t57_fixes.py · deps: T5.3 · ETA 1h · attempts 0
+  - Accept: PM groups credit the provider that answered (role_calls); A/B from pairs only (same run, ticker, trade_date, both settled); shadow excluded from ticker_history/run_detail/n_decisions by default; record_shadow runs after the payloads and finish_run (DECISIONS #52).
+- [x] T4.10 Gate-4 fix: jobs gated off by default (TRADINGAGENTS_DASHBOARD_JOBS=1), orphan group kill, 3×grace for scan/daily, post-run cooldown for the timer, cross-site non-navigate 403, Referrer-Policy same-origin, stricter TICKER_RE · slice A · owns: fork/jobs.py, routes/jobs.py, app.py, jobs.html, tests · deps: T4.5 · attempts 0
+- [x] T4.11 Gate-4 fix: aligned markdown tables → classes (no inline style), ticker detail renders cache-only, symbol validation · slice B · owns: routes/reports.py, routes/ticker_detail.py, reports.css, watchlist.py, tests · deps: T4.3, T4.6 · attempts 0
+- [x] T4.12 Chart error/stale states (specific messages, stale notice, template guard) · slice C · owns: static/js/ticker.js, ticker_detail.html/.py/.css, tests · deps: T4.11 · attempts 0
+- [x] T4.13 Orphan recovery only under the run lock (skip when held) · slice D · owns: fork/jobs.py, tests · deps: T4.10 · attempts 0
+- [x] T5.8 Gate-5 round-2 fix: crypto entry = bar of decided_at's UTC date; non-US entry close searched forward; docstring; drop horizon_date · slice A · owns: fork/scoring.py, tests · deps: T5.6 · attempts 0
+
+## Follow-ups (post v0.6.0, non-blocking; DECISIONS #56)
+- [ ] T5.9 Non-US benchmark entry close searched forward (`_close_on_or_after(ref, entry)` for b0), plus a missing-index-bar test · slice A · owns: tradingagents/fork/scoring.py, tests/fork/test_t59_bench_entry.py · deps: T5.8 · ETA 20m · attempts 0
+  - Accept: a non-US decision whose benchmark index has no bar on the entry date uses the first index close on or after the entry date (≤5 days), never one before decided_at.
+- [ ] T4.14 Claim jobs with pid=None and set the pid only after spawn, so a second dashboard's orphan recovery can't hit the first dashboard's own process group in the lock hand-off window · slice B · owns: tradingagents/fork/jobs.py, tests/fork/test_t414_claim_pid.py · deps: T4.13 · ETA 20m · attempts 0
+  - Accept: between claim and spawn the job row has pid NULL; recovery treats NULL-pid `running` rows older than N minutes as orphaned without killing anything.
+- [?] T6.1 Owner: approve rolling the production timer from the v0.4.0 release clone to v0.6.0 (adds settle). Preconditions: settlements = 0, a `sqlite3 .backup` right before, steps in RUNBOOK. Not urgent: nothing is due before 2026-10-27 00:00Z.
+- [?] T6.2 Owner: decide whether to keep or remove the stray run #2 / decision 11 (a builder's manual live smoke, 2026-10-25). Deleting data needs owner sign-off.
+- [?] T6.3 Owner: `/approve` develop → main.

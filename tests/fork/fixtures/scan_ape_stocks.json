@@ -1,0 +1,10 @@
+{"count":8,"pages":1,"current_page":1,"results":[
+{"rank":1,"ticker":"GME","name":"GameStop","mentions":120,"upvotes":300,"rank_24h_ago":3,"mentions_24h_ago":20},
+{"rank":2,"ticker":"PLTR","name":"Palantir","mentions":40,"upvotes":90,"rank_24h_ago":9,"mentions_24h_ago":10},
+{"rank":3,"ticker":"NVDA","name":"NVIDIA","mentions":50,"upvotes":120,"rank_24h_ago":2,"mentions_24h_ago":40},
+{"rank":4,"ticker":"AAPL","name":"Apple","mentions":30,"upvotes":50,"rank_24h_ago":4,"mentions_24h_ago":60},
+{"rank":5,"ticker":"NEWCO","name":"New Co","mentions":15,"upvotes":20,"rank_24h_ago":null,"mentions_24h_ago":null},
+{"rank":6,"ticker":"TINY","name":"Tiny","mentions":2,"upvotes":1,"rank_24h_ago":null,"mentions_24h_ago":0},
+{"rank":7,"ticker":"BRK.B","name":"Berkshire","mentions":6,"upvotes":9,"rank_24h_ago":8,"mentions_24h_ago":5},
+{"rank":8,"ticker":"BAD$;rm","name":"Evil","mentions":99,"upvotes":9,"rank_24h_ago":8,"mentions_24h_ago":1}
+]}

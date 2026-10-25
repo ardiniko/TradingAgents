@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "selfRequestsOnly": true}'>
+  <title>{% block title %}{{ page_title or "Overview" }}{% endblock %} / TradingAgents</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23090c11'/%3E%3Cpath d='M2 11l3-4 3 2 3-5 3 3' fill='none' stroke='%237cc4ff' stroke-width='1.6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/vendor/htmx.min.js" defer></script>
+  {# Per-page assets: link static/css/<page>.css and static/js/<page>.js (deferred) here; never inline. #}
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="TradingAgents overview">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-7 4 3 6-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="18" cy="4" r="2" fill="currentColor"/></svg>
+      <span class="brand-name">TradingAgents</span>
+      <span class="brand-sub">local desk</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      {% for key, label, href in nav %}
+      <a href="{{ href }}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="clock num" title="Server time, UTC">{{ now.strftime("%Y-%m-%d %H:%M") }} UTC</div>
+  </header>
+  <main id="main" class="page">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="foot">
+    <span>Research copilot. Reads your decision log; never places trades.</span>
+    <span class="num">127.0.0.1 only</span>
+  </footer>
+</body>
+</html>

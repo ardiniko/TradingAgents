@@ -39,7 +39,7 @@ def test_grok_child_env_has_no_xai_key(monkeypatch, value):
     assert seen and all(env is not None for env in seen)
     for env in seen:
         assert "XAI_API_KEY" not in env
-        assert env["GROK_HOME"] == "/tmp/grok-home"
+        assert env["GROK_HOME"] != "/tmp/grok-home"  # T2.10: fresh per-run dir, auth symlink only
         assert "HOME" in env and "PATH" in env
 
 

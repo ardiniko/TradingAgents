@@ -32,10 +32,19 @@ def main(cli):
                     entry["prompt_file"] = None
             fh.write(json.dumps(entry) + "\n")
     if "--version" in argv:
-        print(f"{cli} (fake) 0.0.0")
+        # FAKE_CLI_VERSION lets a test pose as another CLI version (default stays 0.0.0).
+        print(f"{cli} {os.environ.get('FAKE_CLI_VERSION', '(fake) 0.0.0')}")
         return 0
     fixture = _load(cli)
     meta = fixture.pop("_fake", {})
+    stream = fixture.pop("_stream", None)  # streaming-json: one event object per output line
+    if stream is not None:
+        if meta.get("stderr"):
+            sys.stderr.write(meta["stderr"] + "\n")
+        if meta.get("stdout", True):
+            for event in stream:
+                print(json.dumps(event))
+        return int(meta.get("exit_code", 0))
     structured = fixture.pop("_structured", None)
     fixture.pop("_unmeasured", None)  # metadata: shape not measured against the real CLI
     wants_schema = "--json-schema" in argv

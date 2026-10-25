@@ -35,11 +35,30 @@ None. `compose.yaml` holds only a placeholder so `factory preflight` doesn't sta
 | Paid API keys | — | none, by design | do not add |
 
 ## Deploy (owner sign-off required for production)
-No deploy target. The "deploy" is the systemd user timer on this PC:
-- install (owner, T3.7): `scripts/install-timer.sh`, then `systemctl --user list-timers | grep tradingagents`
-- logs: `journalctl --user -u tradingagents-daily.service -n 200`
-- uninstall: `scripts/install-timer.sh --uninstall`
-The timer fires Mon–Fri 08:00 America/New_York (`Persistent=true` catches up after sleep). NYSE holidays exit early.
+No deploy target. The "deploy" is the systemd user timer on this PC. **It runs from a pinned release clone, never the dev checkout** (DECISIONS #50, #51):
+- current release: `~/.tradingagents/release/<tag>/`. It is a standalone `git clone`, with `.env` symlinked to the dev repo's `.env`, and `.venv` from `uv sync --frozen`. Run `systemctl --user cat tradingagents-daily.service` to see which one is live.
+- **roll forward** to a new tag `vX.Y.Z`:
+  ```
+  R=~/.tradingagents/release/vX.Y.Z
+  git clone --branch vX.Y.Z --no-tags ~/Documents/MYAPPS/TRADING/TradingAgents "$R"
+  ln -s ~/Documents/MYAPPS/TRADING/TradingAgents/.env "$R/.env"
+  (cd "$R" && uv sync --frozen && scripts/install-timer.sh)
+  systemd-run --user --wait --pipe -p WorkingDirectory=$R -p Environment=PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin \
+    /usr/bin/uv run --no-sync --project $R tradingagents daily --dry-run --force --trigger timer   # must exit 0
+  ```
+- **roll back**: `(cd ~/.tradingagents/release/<previous tag> && scripts/install-timer.sh)`. Keep the previous clone until the new one has run green once. A migration takes a DB backup first (`decisions.db.v<N>.bak`); restore it only if the old release can't read the new schema.
+- **Pending owner sign-off (T6.1): v0.4.0 → v0.6.0.** v0.6.0 adds `settle`. Daily runs settle first, and settlement rows are **append-only**, so take a real backup immediately before the switch. Use the sqlite backup API, not `cp`, because of WAL.
+  ```
+  sqlite3 ~/.tradingagents/fork/decisions.db "SELECT COUNT(*) FROM settlements"      # expect 0
+  sqlite3 ~/.tradingagents/fork/decisions.db ".backup '$HOME/.tradingagents/fork/decisions.db.pre-v0.6.0.bak'"
+  # then the roll-forward block above with vX.Y.Z = v0.6.0
+  ```
+  Rollback: `(cd ~/.tradingagents/release/v0.4.0 && scripts/install-timer.sh)`, then restore the `.pre-v0.6.0.bak` copy over `decisions.db` with the timer stopped. Restore only if bad settlements were written. Nothing is due before 2026-10-27 00:00Z, so Monday's run settles nothing on either release.
+- logs: `journalctl --user -u tradingagents-daily.service -n 200`, plus per-ticker logs in `~/.tradingagents/fork/logs/daily-<date>/`.
+- uninstall: `scripts/install-timer.sh --uninstall` (from any clone).
+- linger: off by default, so the timer fires only while you are logged in. `loginctl enable-linger $USER` makes it fire when logged out (owner choice).
+
+The timer fires Mon–Fri 08:00 America/New_York (`Persistent=true` catches up after sleep). NYSE holidays exit early, a date already done is skipped, and the run has a 3h30m deadline.
 
 ## Recover
 - **Grok expired** (dashboard banner, or a `degraded: grok_unavailable` run): `grok login`, then `uv run tradingagents doctor`.
@@ -50,14 +69,16 @@ The timer fires Mon–Fri 08:00 America/New_York (`Persistent=true` catches up a
 - **Worktrees**: `git worktree list`; remove merged ones with `git worktree remove <path>`.
 - **Roll back a release**: `git checkout v0.N.0` (fork tags), then `uv sync`.
 
-## Upstream sync (from T5.4; until then by hand)
+## Upstream sync
 ```
-git fetch upstream --no-tags
-git switch -c sync/upstream-$(date +%F) develop
-git merge upstream/main          # conflicts expected only at the seams listed in ARCHITECTURE
-uv sync && factory check full && factory check e2e
+scripts/sync-upstream.sh --dry-run     # show the plan
+scripts/sync-upstream.sh               # fetch upstream (--no-tags), branch sync/upstream-<date> from develop, merge, run checks
 ```
-Never fetch upstream tags. Never merge upstream straight into main.
+- Exit 0 = merged and all checks PASS: review, then merge the sync branch into develop with `--no-ff`.
+- Exit 1 = merged but checks FAIL; fix on the sync branch.
+- Exit 2 = conflicts. The script lists each file as `[seam]`, an expected fork seam (ARCHITECTURE), or `[UNEXPECTED]`, and leaves the merge in progress for you.
+- The script never pushes, never touches main, never fetches tags, never deletes branches. It refuses a dirty tree or an existing sync branch.
+- Manual equivalent: `git fetch upstream --no-tags && git switch -c sync/upstream-$(date +%F) develop && git merge --no-ff upstream/main && uv sync && uv run pytest -q && uv run pytest -m e2e -q && uv run ruff check .`
 
 ## Unattended runs
 - `factory preflight` → `factory overnight` (inhibits sleep, starts `/loop /build-next` in a background session).

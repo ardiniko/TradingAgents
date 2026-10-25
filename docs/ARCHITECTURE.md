@@ -73,19 +73,26 @@ Base: TauricResearch/TradingAgents v0.7.0 (Python ≥3.11, LangChain + LangGraph
 | `llm_clients/factory.py` | PR #1564's `claude_code` branch (as upstream wrote it) + one call into `fork.providers.register()` | T1.1, T1.2 |
 | `llm_clients/claude_code_client.py` (PR #1564 file) | ≤6-line seam: `extra_args` + `env` fields on `ChatClaudeCode`, defaults keep the PR's behaviour | T1.3 |
 | `graph/setup.py` / `graph/trading_graph.py` | `llm_for(role)` resolver instead of tier lookup, behind `config["fork"]["roles"]` (absent → upstream behaviour) | T1.2 |
-| `agents/analysts/sentiment_analyst.py` | one hook: extra prefetched context from `fork.sentiment.collect()` | T2.3 |
-| `cli/main.py` | `app.add_typer(fork_cli)` (one line) | T1.5 |
+| `agents/analysts/sentiment_analyst.py` | hook (+7 lines): `for_node()` from `fork.sentiment.collect` appends the social prompt block + report note and returns `degraded` | T2.3 |
+| `agents/state.py` | one optional `degraded: list[str]` field on `AgentState` (read with `.get("degraded", [])`; absent when fork off) | T2.3 |
+| `graph/setup.py` `_analyst_graph` | social analyst subgraph's `output_schema` also passes `degraded` (other analysts unchanged) | T2.3 |
+| `graph/trading_graph.py` | fork usage reset/write in `create_run_state`/`record_decision`; `asset_class.with_crypto_benchmark` in `__init__`; `asset_class.prepare_graph` in `begin_checkpoint`; role-map digest in `_run_signature` | T1.6, T1.9, T2.4 |
+| `cli/main.py` | one line registering the fork commands (`doctor`, `scan`, …) | T1.5 |
 | `tests/conftest.py` | one line enabling the fork's PATH sandbox fixture | T0.1 |
 | `pyproject.toml`, `.env.example`, `.gitignore` | dev dependency group, fork deps, commented API keys, factory ignores | kickoff, T0.2, T2.x, T4.1 |
 
 ## Data schema (SQLite `decisions.db`, created by T3.1; migrations are numbered SQL files under `tradingagents/fork/store/migrations/`)
-- `runs(id, kind[analysis|scan|daily], started_at, finished_at, status[ok|degraded|failed|cancelled], trigger[cli|timer|dashboard], fork_version, upstream_version, error)`
-- `decisions(id, run_id, ticker, asset_class, trade_date, decided_at, rating, thesis, report_path, inputs_hash, degraded_flags JSON)`. Append-only.
-- `role_calls(id, run_id, ticker, role, provider, model, effort, calls, input_tokens, output_tokens, wall_ms, fallback_from)`
-- `x_payloads(id, run_id, ticker, fetched_at, query, payload JSON)`
-- `scans(id, run_id, created_at, items JSON, sources JSON, degraded)`
-- `settlements(decision_id, horizon_days, settled_at, ret, bench_ret, excess, hit)`. Separate table; decisions are never updated.
-- `jobs(id, kind, params JSON, status[queued|running|done|failed|cancelled], created_at, started_at, finished_at, run_id, log_path)`
+Authoritative definition: `tradingagents/fork/store/migrations/0001_init.sql`. API: `from tradingagents.fork import store`; every function takes `conn` first.
+- Connection settings: WAL, `foreign_keys=ON`, busy_timeout 10 s, autocommit. Multi-statement writes use `store.transaction()` (BEGIN IMMEDIATE). CHECK constraints guard enums and `json_valid()` guards JSON columns.
+- `runs(id, kind[analysis|scan|daily|settle], started_at, finished_at, status[running|ok|degraded|failed|cancelled], trigger[cli|timer|dashboard|scan], fork_version, upstream_version, error_category, notes JSON)`
+- `decisions(id, run_id, ticker, asset_class, trade_date, decided_at, rating, thesis, report_path, inputs_hash, degraded_flags JSON, shadow, role_map JSON)`: **append-only** (triggers block UPDATE/DELETE).
+- `role_calls(id, run_id, decision_id, ticker, role, provider, model, effort, calls, failures, input_tokens, output_tokens, wall_ms, fallback_from)`: one row per (role, provider), so fallbacks stay visible.
+- `x_payloads(id, run_id, ticker, trade_date, fetched_at, status, reason, cashtag, payload JSON, usage JSON)` · `retail_payloads(id, run_id, ticker, trade_date, fetched_at, payload JSON)`
+- `scans(id, run_id, created_at, top_n, degraded, degraded_reasons JSON, sources JSON, items JSON, usage JSON, md_path, json_path)`
+- `health_snapshots(id, taken_at, ok, payload JSON)` · `digests(id, run_id, day, md_path, html_path, created_at)`
+- `settlements(id, decision_id, horizon_days, settled_at, close_at_decision, close_at_horizon, ret, bench_ticker, bench_ret, excess, hit, UNIQUE(decision_id, horizon_days))`: **append-only**.
+- `jobs(id, kind, params JSON, status[queued|running|done|failed|cancelled], created_at, started_at, finished_at, run_id, pid, log_path, error_category)`: `claim_next_job` is atomic, and a terminal status can't be left.
+- `error_category` and the x_payload `reason` must match `^[a-z0-9_]{1,40}$` (MISTAKES #19). Text is stored as-is; escaping is the renderer's job.
 
 ## APIs (dashboard, all 127.0.0.1, no auth, HTML via HTMX unless noted)
 | Endpoint | Method | Request → Response |
@@ -111,6 +118,7 @@ Base: TauricResearch/TradingAgents v0.7.0 (Python ≥3.11, LangChain + LangGraph
 - Used: `SEC_EDGAR_USER_AGENT`, `FRED_API_KEY`.
 - Optional upstream overrides: `TRADINGAGENTS_*` (see `.env.example`).
 - Fork: `TRADINGAGENTS_ROLE_<ROLE>` (e.g. `TRADINGAGENTS_ROLE_PORTFOLIO_MANAGER=claude_code:opus`), `TRADINGAGENTS_FORK_HOME` (default `~/.tradingagents/fork`), `TRADINGAGENTS_DASHBOARD_PORT` (default 8765).
+- Fork config keys (`config["fork"]`): `roles` (role map overrides), `analysts_by_asset_class` (per-class analyst sets; "sentiment" is an alias for "social"), and `cashtags` (symbol → cashtag overrides, e.g. `{"VOD.L": "$VOD"}`; unmapped non-US symbols skip X/StockTwits).
 - Upstream provider API keys are commented out in `.env.example`; this fork uses subscriptions only.
 
 ## Local services (compose.yaml)

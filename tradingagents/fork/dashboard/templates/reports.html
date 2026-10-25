@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% block title %}Reports{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/reports.css">{% endblock %}
+{% block content %}
+<h1 class="reports-title">Saved reports</h1>
+{% call c.card("Report folders", meta=(total ~ (" report" if total == 1 else " reports")), id="reports", flush=true) %}
+  {% if rows %}
+  {% call c.table(["Ticker", "Saved", ">Size", "Decision", "Report"], label="Saved reports, newest first") %}
+    {% for r in rows %}
+    <tr class="report-row" data-report="{{ r.name }}">
+      <td><a class="num strong" href="/reports/view/{{ r.name | urlencode }}">{{ r.ticker }}</a></td>
+      <td><span class="num">{{ r.at | stamp }}</span> <span class="dim">{{ r.at | age }}</span></td>
+      <td class="r num">{{ r.size }}</td>
+      <td>
+        {% if r.decision_id %}
+        <a href="/decisions/{{ r.decision_id }}/report" class="row-decision">{{ c.rating(r.rating) }} <span class="num dim">#{{ r.decision_id }}</span></a>
+        {% else %}<span class="dim">no matching decision</span>{% endif %}
+      </td>
+      <td><a href="/reports/view/{{ r.name | urlencode }}">Open report</a></td>
+    </tr>
+    {% endfor %}
+  {% endcall %}
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Report pages">
+    {% if page > 1 %}<a rel="prev" class="btn" href="/reports?page={{ page - 1 }}">Newer</a>{% else %}<span class="btn btn-off" aria-disabled="true">Newer</span>{% endif %}
+    <span class="num dim">Page {{ page }} of {{ pages }}</span>
+    {% if page < pages %}<a rel="next" class="btn" href="/reports?page={{ page + 1 }}">Older</a>{% else %}<span class="btn btn-off" aria-disabled="true">Older</span>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  {{ c.empty("No saved reports yet", "Reports appear here after an analysis saves its report folder under the results directory (reports/TICKER_timestamp).") }}
+  {% endif %}
+{% endcall %}
+{% endblock %}

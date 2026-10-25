@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% block title %}Usage{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/usage.css">{% endblock %}
+{% block content %}
+
+<div class="usage-head">
+  <div>
+    <h1 class="usage-title">Usage</h1>
+    <p class="usage-sub">Subscription calls over the last {{ u.days }} days ({{ u.first }} to {{ u.today }}). Days follow the run's start time, UTC.</p>
+  </div>
+  <nav class="windows" aria-label="Time window">
+    {% for w in windows %}
+    <a class="window num" href="/usage?days={{ w }}"{% if w == u.days %} aria-current="true"{% endif %}>{{ w }}d</a>
+    {% endfor %}
+  </nav>
+</div>
+
+{# ---- provider cards ------------------------------------------------------------------------- #}
+{% if not u.any %}
+{% call c.card("Providers", meta=(u.days ~ " days"), id="providers") %}
+  {{ c.empty("No usage recorded in this window", "Calls appear here after an analysis, a scan or the daily run finishes. Try a longer window, or run `tradingagents analyze NVDA`.") }}
+{% endcall %}
+{% else %}
+<section class="pcards" id="providers" aria-label="Providers">
+  {% for p in u.cards %}
+  <article class="pcard tone-{{ p.tone }}{% if not p.active %} pcard-idle{% endif %}" data-provider="{{ p.key }}">
+    <header class="pcard-head">
+      <h2 class="pcard-name">{{ p.label }}</h2>
+      {% if p.failures %}{{ c.badge(p.failures ~ " failed", "neg" if p.tone == "neg" else "warn") }}
+      {% elif p.active %}{{ c.badge("clean", "pos") }}
+      {% else %}{{ c.badge("idle", "mute") }}{% endif %}
+    </header>
+    <p class="pcard-blurb">{{ p.blurb }}</p>
+    <div class="pcard-calls"><span class="num pcard-big" data-metric="calls">{{ p.calls }}</span><span class="dim">calls</span></div>
+    <div class="pcard-spark">
+      {{ c.sparkline(p.series if p.active else none, label=p.label ~ " calls per day, last " ~ u.days ~ " days", tone="info") }}
+      <span class="pcard-spark-note dim num">{{ u.first[5:] }} to {{ u.today[5:] }}</span>
+    </div>
+    <dl class="metrics">
+      <div><dt>Failures</dt><dd class="num" data-metric="failures">{{ p.failures }}</dd></div>
+      <div><dt>Wall time</dt><dd class="num" data-metric="wall">{{ p.wall }}</dd></div>
+      <div><dt>Tokens in</dt><dd class="num" data-metric="tin">{{ p.tin }}</dd></div>
+      <div><dt>Tokens out</dt><dd class="num" data-metric="tout">{{ p.tout }}</dd></div>
+      <div><dt title="Roles that fell back to this provider">Fallbacks in</dt><dd class="num" data-metric="fb-in">{{ p.fb_in }}</dd></div>
+      <div><dt title="Roles that fell back away from this provider">Fallbacks out</dt><dd class="num" data-metric="fb-out">{{ p.fb_out }}</dd></div>
+    </dl>
+    {% if p.models %}<p class="pcard-models num">{{ p.models | join("  ") }}</p>{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% if u.other_calls %}
+<p class="usage-note dim">{{ u.other_calls }} more calls went to a provider outside these four.</p>
+{% endif %}
+{% endif %}
+
+<div class="usage-grid">
+  {# ---- cost hints ---------------------------------------------------------------------------- #}
+  {% call c.card("Cost hints", meta="today, UTC", id="cost") %}
+    <div class="gauge tone-{{ u.cost.tone }}" id="grok-gauge">
+      <div class="gauge-top">
+        <span class="gauge-label">Grok tokens today</span>
+        <span class="num gauge-value"><span data-metric="grok-today">{{ u.cost.grok_tokens_fmt }}</span> <span class="dim">of ~{{ u.cost.estimate_fmt }}</span></span>
+      </div>
+      <svg class="gauge-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img"
+           aria-label="Grok tokens today are {{ u.cost.pct }} percent of the measured daily estimate">
+        <rect class="gauge-track" x="0" y="0" width="100" height="8" rx="1"/>
+        <rect class="gauge-fill" x="0" y="0" width="{{ u.cost.bar }}" height="8" rx="1"/>
+        <line class="gauge-tick" x1="70" y1="0" x2="70" y2="8"/>
+      </svg>
+      <p class="gauge-sub"><span class="num" data-metric="grok-pct">{{ u.cost.pct }}%</span> of the measured daily estimate{% if u.cost.over %}. Over the estimate: expect rate limits{% endif %}.</p>
+      <p class="gauge-note dim">The estimate is one daily scan plus 10 X fetches, measured at about 0.6M tokens. SuperGrok publishes no limit.</p>
+    </div>
+    <div class="opus" id="opus-today">
+      <span class="num opus-count" data-metric="opus-today">{{ u.cost.opus_today }}</span>
+      <span>Claude Opus {{ "call" if u.cost.opus_today == 1 else "calls" }} today<span class="dim">. The plan is sized for about one per ticker.</span></span>
+    </div>
+  {% endcall %}
+
+  {# ---- failures by category ------------------------------------------------------------------ #}
+  {% call c.card("Failures by category", meta=((u.categories | sum(attribute="count")) ~ " categorised" if u.categories else none), id="failures") %}
+    {% if u.categories %}
+      {% call c.table(["Category", "Source", ">Count"], label="Failures by category") %}
+        {% for f in u.categories %}
+        <tr>
+          <td>{{ c.badge(f.category, "neg" if f.source == "run" else "warn") }}</td>
+          <td class="dim">{{ f.source }}</td>
+          <td class="num r">{{ f.count }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+    {% else %}
+      {{ c.empty("No categorised failures", "Failed X fetches, degraded scans and failed runs are listed here with their reason.") }}
+    {% endif %}
+    {% if u.failures_total %}
+    <p class="usage-note dim">{{ u.failures_total }} failed provider {{ "call" if u.failures_total == 1 else "calls" }} in the window. Per-call failures carry no category in the log, so the table lists the reasons recorded on fetches, scans and runs.</p>
+    {% endif %}
+  {% endcall %}
+</div>
+
+{# ---- per-day x table ------------------------------------------------------------------------ #}
+<div class="usage-grid usage-grid-even">
+  {% call c.card("Grok X by day", meta="fetches and scan buzz", id="x-days", flush=true) %}
+    {% if u.x_days %}
+      {% call c.table(["Day", ">X fetches", ">Buzz calls", ">Failed", ">Tokens in", ">Tokens out", ">Wall"], label="Grok X usage per day") %}
+        {% for d in u.x_days %}
+        <tr{% if d.today %} class="row-today"{% endif %}>
+          <td class="num">{{ d.day }}</td>
+          <td class="num r">{{ d.fetches }}</td>
+          <td class="num r">{{ d.buzz }}</td>
+          <td class="num r{% if d.failures %} neg-text{% endif %}">{{ d.failures }}</td>
+          <td class="num r">{{ d.tin }}</td>
+          <td class="num r">{{ d.tout }}</td>
+          <td class="num r">{{ d.wall }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+    {% else %}
+      {{ c.empty("No X activity in this window", "X fetches and scan buzz calls show up here once the daily run or a scan has used Grok.") }}
+    {% endif %}
+  {% endcall %}
+
+  {% call c.card("Calls by day", meta="all providers", id="calls-days", flush=true) %}
+    {% if u.matrix %}
+      {% call c.table(u.matrix_cols, label="Calls per day by provider") %}
+        {% for d in u.matrix %}
+        <tr{% if d.today %} class="row-today"{% endif %}>
+          <td class="num">{{ d.day }}</td>
+          {% for n in d.counts %}<td class="num r{% if not n %} dim{% endif %}">{{ n }}</td>{% endfor %}
+          <td class="num r strong">{{ d.total }}</td>
+        </tr>
+        {% endfor %}
+      {% endcall %}
+    {% else %}
+      {{ c.empty("No calls in this window") }}
+    {% endif %}
+  {% endcall %}
+</div>
+
+{# ---- role map ------------------------------------------------------------------------------- #}
+{% call c.card("Role map in effect", meta=("fork on" if roles.enabled else "fork off"), id="role-map", flush=true) %}
+  {% if roles.error %}
+    <div class="role-note">{{ c.notice("The role overrides in the environment or config are invalid, so no map can be shown: " ~ roles.error, "neg") }}</div>
+  {% else %}
+    {% if not roles.enabled %}
+    <div class="role-note">{{ c.notice("The fork is off (set TRADINGAGENTS_FORK=1 or config fork), so runs use the upstream LLM. This is the map that applies once it is on.", "warn") }}</div>
+    {% endif %}
+    {% call c.table(["Role", "Provider", "Model", "Effort", "Fallbacks"], label="Role to provider map") %}
+      {% for r in roles.rows %}
+      <tr data-role="{{ r.role }}">
+        <td class="num">{{ r.role }}{% if r.tool %} {{ c.badge("tools", "info", "This role calls tools, so only tool-capable providers can serve it") }}{% endif %}{% if r.overridden %} {{ c.badge("override", "warn", "Differs from the default map") }}{% endif %}</td>
+        <td class="num">{{ r.primary.provider }}{% if r.primary.problem %} {{ c.badge(r.primary.problem, "neg") }}{% endif %}</td>
+        <td class="num">{{ r.primary.model }}</td>
+        <td class="num dim">{{ r.primary.effort or "default" }}</td>
+        <td class="num">
+          {% for f in r.fallbacks %}
+          <span class="fb{% if f.skipped %} fb-skipped{% endif %}"{% if f.skipped %} title="Skipped: {{ f.problem }}"{% endif %}>{{ f.provider }}:{{ f.model }}</span>{% if not loop.last %} <span class="dim">then</span> {% endif %}
+          {% else %}<span class="dim">none</span>{% endfor %}
+        </td>
+      </tr>
+      {% endfor %}
+    {% endcall %}
+  {% endif %}
+{% endcall %}
+
+{% endblock %}

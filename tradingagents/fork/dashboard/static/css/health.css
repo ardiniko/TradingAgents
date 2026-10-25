@@ -1,0 +1,65 @@
+/* Health page. Extends the night-desk tokens in ../app.css; no new colours. */
+
+.health-head { display: flex; flex-direction: column; gap: 2px; }
+.health-title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.health-lede { margin: 0; color: var(--text-dim); max-width: 70ch; }
+
+.health-panel { display: flex; flex-direction: column; gap: var(--gap); }
+
+.health-banner { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.health-banner .notice { margin: 0; border-left: 3px solid var(--tone); }
+
+.health-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.health-taken { margin: 0; color: var(--text-dim); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.health-taken strong { color: var(--text); font-weight: 400; }
+
+/* Refresh: the button swaps its label while htmx is in flight (htmx adds .htmx-request). */
+.btn-primary { cursor: pointer; font: inherit; border-color: var(--ice-dim); color: var(--ice);
+  background: color-mix(in srgb, var(--ice) 8%, var(--panel-2)); }
+.btn-primary:hover:not(:disabled) { border-color: var(--ice); }
+.btn-primary:disabled { cursor: progress; color: var(--text-dim); }
+.btn-busy { display: none; }
+.btn.htmx-request .btn-label { display: none; }
+.btn.htmx-request .btn-busy { display: inline; }
+
+/* Subscription ledger: one tall column per login, status colour as the left rule. */
+.subs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+.sub { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--tone);
+  border-radius: var(--r); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sub-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sub-name { margin: 0; font-size: 18px; font-weight: 600; text-transform: none; }
+.sub-missing { margin: 0; }
+.kv { margin: 0; display: flex; flex-direction: column; }
+.kv > div { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); column-gap: 12px; padding: 7px 0;
+  border-top: 1px dashed var(--line); align-items: baseline; }
+.kv > div:first-child { border-top: 0; }
+.kv dt { color: var(--text-faint); font-size: 12px; }
+.kv dd { margin: 0; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.kv .kv-note { grid-column: 2; color: var(--text-faint); font-size: 12px; }
+.kv .kv-tone { color: var(--tone); font-weight: 600; }
+.kv .kv-count { font-size: 18px; font-weight: 700; color: var(--tone, var(--text)); }
+
+.facts { margin: 0; display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 12px 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.facts .fact { min-width: 150px; }
+.facts .fact dt { margin: 0; }
+
+.health-warnings { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--warn); }
+
+/* Compact history: time, age, one dot per subscription, verdict. */
+.hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hist-row { display: grid; grid-template-columns: 11em 7em 5.5em minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.hist-row:first-child { border-top: 0; }
+.hist-state { color: var(--tone); }
+.hist-dots { display: inline-flex; gap: 5px; }
+.hist-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); }
+.hist-lock { font-size: 12px; }
+
+@media (max-width: 1100px) {
+  .subs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .hist-row { grid-template-columns: 1fr auto; }
+  .hist-age, .hist-lock { display: none; }
+}

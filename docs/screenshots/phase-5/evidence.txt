@@ -1,0 +1,31 @@
+Phase 5 verification (tester), 2026-10-25, worktree integ-p5 (phase/5-scoring). No subscription calls; real DB read-only.
+1. uv run tradingagents settle --dry-run -> exit 0: "would settle 2 / skipped: not_due 9 / 1d: 2 settle, hit-rate 50% (1/2)"
+   (expected 0, but the 2 crypto decisions (BTC-USD, ETH-USD) trade 7 days so 1d horizon 2026-10-24 is due; other 9 not_due)
+   settle --dry-run --as-of 2026-11-30 -> exit 0: "would settle 4 / skipped: no_price 29 / 1d: 2, 5d: 2 (each 50% 1/2)". 20d: no_price. Real DB settlements count stayed 0.
+2. Copy of DB; TRADINGAGENTS_FORK_DB=<copy> settle --as-of 2026-11-30: "settled 4 / no_price 29 / 1d 2 hit 50% (1/2) / 5d 2 hit 50% (1/2)".
+   Second run: "settled 0" (idempotent). Note: BTC rows have bench_ticker BTC-USD so excess=0.0, hit=0 (self-benchmark).
+3. dashboard --port 8798 on copy. Chrome headless, /accuracy, ?horizon=1, ?horizon=20 at 1280 and 1920: HTTP 200, 0 console/page errors, 0 external requests,
+   scrollWidth == clientWidth (no h-scroll). CSP header present (default-src 'self'). 5d/1d: stats (2 settled "not significant, under 20", hit 50.0%, mean excess), 1 SVG curve,
+   4x "not significant" labels, forward-only note. 20d: empty state "No settled decisions at this horizon yet", note present. Server stopped (port closed).
+   Screenshots: /tmp/accuracy-{1280,1920}-{default,1,20}.png
+4. pytest tests/fork/test_shadow.py: 12 passed (incl. test_off_by_default), env var unset.
+5. sync-upstream.sh --dry-run exit 0 (prints 6-step plan, "never pushes, never touches main"); bash -n exit 0; grep -c "git push" = 0.
+6. pytest -q: 2497 passed, 1 skipped (langchain_aws missing), 83 deselected. pytest -m e2e: 77 passed. git status --short before evidence file: clean.
+
+=== Phase 5 gate round 2 evidence (main, 2026-10-25 09:52 UTC, HEAD bf4b191; on a COPY of the owner DB) ===
+$ tradingagents settle --dry-run            -> "would settle 0 / skipped: not_due 11", exit 0
+$ tradingagents settle                      -> "settled 0 / skipped: not_due 11", exit 0 (copy only)
+$ tradingagents settle --as-of 2030-01-01   -> "as_of 2030-01-01 is later than today in New York (2026-10-25)", exit 2
+Backdated rows re-based: decisions have trade_date 2026-10-23 but decided_at 2026-10-25T07:48..08:32Z,
+so entry = first close after decided_at (US 2026-10-26 16:00 NY; crypto 2026-10-26 00:00Z) and 1d horizon = 2026-10-27.
+Before T5.6 the same DB gave "would settle 2" (BTC-USD/ETH-USD 1d on 2026-10-24, i.e. hindsight). Now 0 due.
+CASH self-benchmark for BTC-USD: covered by tests/fork/test_scoring_selfbench.py (no real horizon is due yet).
+Suites at bf4b191: full 2624 passed / 1 skipped (exit 0); e2e 90 passed (exit 0); ruff clean; tree clean.
+
+=== Phase 5 gate round 3 evidence (main, 2026-10-25 ~10:35 UTC, HEAD 8e941a8 incl. T5.8 + T4.13; on a COPY of the owner DB) ===
+Owner DB settlements before: 0 (checked read-only via sqlite backup source).
+$ tradingagents settle --dry-run            -> "would settle 0 / skipped: not_due 11", exit 0
+$ tradingagents settle --as-of 2030-01-01   -> "as_of 2030-01-01 is later than today in New York (2026-10-25)", exit 2
+Crypto entry now = bar dated decided_at.date() UTC (final at D+1 00:00Z): BTC/ETH decided 2026-10-25T08:xxZ -> entry bar 10-25, 1d bar 10-26, due after 2026-10-27 00:00Z.
+Non-US entry close searched forward (first close on/after entry, <=5 days); horizon close on-or-before. Tests: tests/fork/test_t58_entry.py.
+Suites at 8e941a8: full 2635 passed / 1 skipped (exit 0); e2e 90 passed (exit 0); ruff clean; tree clean.

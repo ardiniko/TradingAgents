@@ -30,6 +30,7 @@ app = typer.Typer(
     name="TradingAgents",
     help="TradingAgents CLI: Multi-Agents LLM Financial Trading Framework",
     add_completion=True,  # Enable shell completion
+    pretty_exceptions_show_locals=False,  # fork: tracebacks must never print frame locals (API keys)
 )
 
 
@@ -197,4 +198,7 @@ def logout(plan: Annotated[Plan, typer.Argument(help="The plan to sign out of")]
 __import__("tradingagents.fork.cli", fromlist=["register"]).register(app)  # fork commands (doctor)
 
 if __name__ == "__main__":
+    import signal
+
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # fork: SIGTERM -> KeyboardInterrupt so cleanup runs
     app()

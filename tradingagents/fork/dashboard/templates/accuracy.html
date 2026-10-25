@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% block title %}Accuracy{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/accuracy.css">{% endblock %}
+
+{% macro groups(rows, label, first="Group") %}
+{% call c.table([first, ">n", "Hit-rate", "Mean excess", "Sample"], label=label) %}
+  {% for g in rows %}
+  <tr class="grow{% if g.weak %} grow-weak{% endif %}" data-group="{{ g.label }}">
+    <td class="num">{{ g.label }}</td>
+    <td class="num r" data-cell="n">{{ g.n }}</td>
+    <td class="cell-bar">
+      <svg class="bar bar-hit" viewBox="0 0 100 8" preserveAspectRatio="none" role="img"
+           aria-label="Hit-rate {{ g.hit_text }}">
+        <rect class="bar-track" x="0" y="0" width="100" height="8"/>
+        {% if g.hit_known %}<rect class="bar-fill" x="0" y="0" width="{{ g.hit_pct }}" height="8"/>{% endif %}
+        <line class="bar-tick" x1="50" y1="0" x2="50" y2="8"/>
+      </svg>
+      <span class="num bar-text" data-cell="hit">{{ g.hit_text }}</span>
+    </td>
+    <td class="cell-bar tone-{{ g.excess_tone }}">
+      <svg class="bar bar-excess" viewBox="0 0 100 8" preserveAspectRatio="none" role="img"
+           aria-label="Mean excess {{ g.excess_text }}">
+        <rect class="bar-track" x="0" y="0" width="100" height="8"/>
+        {% if g.excess_w %}<rect class="bar-fill" x="{{ 50 - g.excess_w if g.excess_neg else 50 }}" y="0" width="{{ g.excess_w }}" height="8"/>{% endif %}
+        <line class="bar-tick" x1="50" y1="0" x2="50" y2="8"/>
+      </svg>
+      <span class="num bar-text" data-cell="excess">{{ g.excess_text }}</span>
+    </td>
+    <td>{% if g.weak %}{{ c.badge("not significant", "mute", "Fewer than " ~ min_n ~ " settled decisions") }}{% else %}<span class="dim">n &ge; {{ min_n }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+{% endcall %}
+{% endmacro %}
+
+{% block content %}
+
+<div class="acc-head">
+  <div>
+    <h1 class="acc-title">Accuracy</h1>
+    <p class="acc-sub">How the calls did against the benchmark, {{ a.horizon }} trading {{ "day" if a.horizon == 1 else "days" }} after each decision.</p>
+  </div>
+  <nav class="windows" aria-label="Horizon">
+    {% for h in horizons %}
+    <a class="window num" href="/accuracy?horizon={{ h }}"{% if h == a.horizon %} aria-current="true"{% endif %}>{{ h }}d</a>
+    {% endfor %}
+  </nav>
+</div>
+
+<p class="acc-note" id="forward-note">Forward scoring only. Historical backtests are contaminated (the model knows the future) and are not shown.</p>
+
+{% if not a.any %}
+{% call c.card("Results", meta=(a.horizon ~ "d horizon"), id="results") %}
+  {{ c.empty("No settled decisions at this horizon yet", "Results appear once decisions are at least " ~ a.horizon ~ " trading " ~ ("day" if a.horizon == 1 else "days") ~ " old and `tradingagents settle` (or the daily run) has scored them. Decisions need 1, 5 and 20 trading days respectively.") }}
+{% endcall %}
+{% else %}
+
+{% if a.any_main %}
+<section class="heads" id="headline" aria-label="Headline for the {{ a.horizon }} day horizon">
+  {{ c.stat("Settled decisions", a.head.n, ("not significant, under " ~ min_n) if a.head.weak else "main calls only", "mute" if a.head.weak else "info") }}
+  {{ c.stat("Hit-rate", a.head.hit_text, (a.head.hits ~ " of " ~ a.head.judged ~ " judged"), a.head.hit_tone) }}
+  {{ c.stat("Mean excess", a.head.excess_text, "vs benchmark", a.head.excess_tone) }}
+  {{ c.stat("Mean return", a.head.ret_text, "benchmark " ~ a.head.bench_text, "mute") }}
+</section>
+
+{# ---- cumulative excess curve ----------------------------------------------------------------- #}
+{% call c.card("Cumulative excess return", meta=(a.curve.n ~ " settled calls, by decision date") if a.curve else none, id="curve") %}
+  {% if a.curve %}
+  <figure class="curve tone-{{ a.curve.tone }}">
+    <svg viewBox="0 0 {{ a.curve.w }} {{ a.curve.h }}" preserveAspectRatio="none" role="img"
+         aria-label="Cumulative excess return over {{ a.curve.n }} settled decisions ends at {{ a.curve.final }}">
+      <polygon class="curve-area" points="{{ a.curve.area }}"/>
+      <line class="curve-zero" x1="{{ a.curve.x0 }}" y1="{{ a.curve.zero }}" x2="{{ a.curve.x1 }}" y2="{{ a.curve.zero }}"/>
+      <polyline class="curve-line" points="{{ a.curve.line }}" fill="none"/>
+      <circle class="curve-end" cx="{{ a.curve.last_x }}" cy="{{ a.curve.last_y }}" r="3.5"/>
+    </svg>
+    <figcaption class="curve-cap num">
+      <span>{{ a.curve.first_date }}</span>
+      <span class="curve-final" data-metric="curve-final">{{ a.curve.final }}</span>
+      <span>{{ a.curve.last_date }}</span>
+    </figcaption>
+    <p class="dim curve-range num">peak {{ a.curve.peak }}, trough {{ a.curve.trough }}. Excess returns are summed in decision order; calls overlap in time, so read the slope, not the level.</p>
+  </figure>
+  {% else %}
+    {{ c.empty("Not enough settled calls to draw a curve", "The curve needs at least two settled main decisions at this horizon.") }}
+  {% endif %}
+{% endcall %}
+
+<div class="acc-grid">
+  {% call c.card("By PM provider and model", meta="portfolio manager", id="by-provider", flush=true) %}
+    {{ groups(a.by_pm, "Accuracy by PM provider and model", "Provider:model") }}
+  {% endcall %}
+  {% call c.card("By rating bucket", id="by-rating", flush=true) %}
+    {{ groups(a.by_rating, "Accuracy by rating bucket", "Rating") }}
+  {% endcall %}
+  {% call c.card("By asset class", id="by-class", flush=true) %}
+    {{ groups(a.by_class, "Accuracy by asset class", "Class") }}
+  {% endcall %}
+  <aside class="acc-key" aria-label="How to read these tables">
+    <p><strong>Hit</strong> means the call was right against the benchmark. Buy and Overweight need positive excess, Sell and Underweight negative, Hold within 1%.</p>
+    <p><strong>Excess</strong> is the stock's return minus the benchmark's over the same dates. Bars run left for negative, right for positive. The hit-rate tick marks 50%.</p>
+    <p>Groups under {{ min_n }} settled calls are shown muted: too few to tell skill from luck.</p>
+  </aside>
+</div>
+{% else %}
+{% call c.card("Main calls", meta=(a.horizon ~ "d horizon"), id="main-empty") %}
+  {{ c.empty("No settled main decisions at this horizon yet", "Only shadow decisions have been scored so far; they are compared below, never counted as main results.") }}
+{% endcall %}
+{% endif %}
+
+{# ---- A/B ------------------------------------------------------------------------------------- #}
+{% call c.card("Main vs shadow", meta=("A/B of the final call" if a.n_shadow else "no shadow decisions settled"), id="ab", flush=true) %}
+  {% if a.n_shadow and a.ab.n %}
+    <div class="acc-pad" id="ab-pairs">
+      <p class="num" data-cell="pairs">{{ a.ab.n }} paired decision{{ "" if a.ab.n == 1 else "s" }}
+        {% if a.ab.weak %}{{ c.badge("not significant", "mute", "Fewer than " ~ min_n ~ " pairs") }}{% endif %}</p>
+      <dl class="num">
+        <dt>Hit-rate, main</dt><dd data-cell="main-hit">{{ a.ab.main_hit }}</dd>
+        <dt>Hit-rate, shadow</dt><dd data-cell="shadow-hit">{{ a.ab.shadow_hit }}</dd>
+        <dt>Mean excess, main minus shadow</dt><dd class="tone-{{ a.ab.diff_tone }}" data-cell="diff">{{ a.ab.diff_text }}</dd>
+        <dt>Agreement (same rating bucket)</dt><dd data-cell="agree">{{ a.ab.agree_text }} ({{ a.ab.agree }} of {{ a.ab.n }})</dd>
+      </dl>
+    </div>
+    <p class="acc-foot dim">Only pairs count: a main and a shadow call with the same run, ticker and date, both settled at this horizon. Shadow calls re-run only the PM step on another provider with identical inputs.</p>
+  {% elif a.n_shadow %}
+    <div class="acc-pad">{{ c.empty("No paired decisions yet", "Shadow calls exist at this horizon but none pairs with a settled main call from the same run, ticker and date.") }}</div>
+  {% else %}
+    <div class="acc-pad">{{ c.empty("No shadow decisions settled", "Enable `shadow.portfolio_manager` in the config to re-run the final call on a second provider; its scored results show up here next to the main call.") }}</div>
+  {% endif %}
+{% endcall %}
+
+{# ---- latest settlements ---------------------------------------------------------------------- #}
+{% call c.card("Latest settlements", meta="main calls, newest first", id="latest", flush=true) %}
+  {% if a.latest %}
+    {% call c.table(["Ticker", "Decided", "Rating", ">Return", ">Benchmark", ">Excess", "Verdict", "Run"], label="Latest settlements") %}
+      {% for s in a.latest %}
+      <tr data-settlement="{{ s.sid }}">
+        <td class="num"><a href="/tickers/{{ s.ticker | urlencode }}">{{ s.ticker }}</a></td>
+        <td class="num">{{ s.trade_date }}</td>
+        <td>{{ c.rating(s.rating) }}</td>
+        <td class="num r">{{ s.ret_text }}</td>
+        <td class="num r dim" title="{{ s.bench_ticker or 'no benchmark' }}">{{ s.bench_text }}</td>
+        <td class="num r tone-{{ s.excess_tone }} tone-text">{{ s.excess_text }}</td>
+        <td>{{ c.badge(s.verdict, "pos" if s.verdict == "hit" else "neg" if s.verdict == "miss" else "mute") }}</td>
+        <td class="num"><a href="/runs/{{ s.run_id }}">#{{ s.run_id }}</a></td>
+      </tr>
+      {% endfor %}
+    {% endcall %}
+  {% else %}
+    <div class="acc-pad">{{ c.empty("No main settlements at this horizon yet") }}</div>
+  {% endif %}
+{% endcall %}
+
+{% endif %}
+{% endblock %}
