@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 41% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 44% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -96,7 +96,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: the full suite + e2e stay green.
 - [x] T1.9 Fork usage on the CLI path (stream_run) · slice G · owns: cli/run.py (one small hook), tradingagents/graph/trading_graph.py (only if the hook belongs there), tests/fork/test_cli_usage.py · deps: T1.6 · ETA 30m · attempts 0
   - Accept: a CLI run (`tradingagents --ticker … --date … --save --no-show --analysts …`, which goes through `stream_run`, not `propagate`) with the fork on writes `<results>/<ticker>/<date>/fork_usage.json`, same content shape as the propagate path. With the fork off, no file is written and CLI behaviour is unchanged (existing CLI tests green). Tested offline with the e2e fakes.
-- [~] T1.7 Live smoke: one real analysis on the three subscriptions · slice F · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.3, T1.4, T1.5, T1.6, T1.8, T1.9 · ETA 30m · attempts 0
+- [x] T1.7 Live smoke: one real analysis on the three subscriptions · slice F · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.3, T1.4, T1.5, T1.6, T1.8, T1.9 · ETA 30m · attempts 0
   - Accept: `uv run pytest -m integration tests/integration/test_live_smoke.py` runs one US ticker for the last trading day with the default role map. It records wall time, calls per provider and Claude tokens to `docs/probes/<date>-smoke.md`.
   - Accept: the doctor `--live` check runs first. If a login is missing, the test is skipped and the item is marked `[?]` for the owner.
 

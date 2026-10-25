@@ -2,10 +2,11 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.7 live smoke (real subscriptions), then the Phase 1 gate · Blockers: none.
+- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: Phase 1 gate → v0.2.0, then Phase 2 (X sentiment) · Blockers: none.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T1.7 merged: live NVDA 2026-10-23 → Overweight in 253 s; chatgpt 14 calls (~87k tokens), claude_code opus PM 1 call (9.9k), grok sentiment 1 call (27.8k); no fallbacks or errors (docs/probes/2026-10-25-smoke.md). The final pytest assertions were fixed offline, not re-verified live. Fork defaults (TRADINGAGENTS_FORK=1, chatgpt tiers) added to .env.example and the owner's .env (DECISIONS #38). Full + e2e green → v0.1.9. Phase 1 tasks all done.
 - 2026-10-25 T1.9 merged: usage reset moved into create_run_state and the write into record_decision (both paths call them; cli/run.py unchanged, because hooks there broke CLI test stubs). 4 e2e tests. Full 1600 passed + e2e 9 passed → v0.1.8. Builders T1.2 and T1.9 each used a python heredoc for one edit despite the brief; reinforce the rule in briefs.
 - 2026-10-25 T1.6 merged: RoleLLM facade per role (fallback only on rate-limit/auth; tool slots never CLI), usage recorder writes fork_usage.json after propagate, the registry's claude_code goes through claude_args (isolated + scrubbed), role-map digest in the checkpoint signature (fork on only). trading_graph.py +6/-1. The builder adjusted 2 tests in test_roles.py to the new facade semantics. grok_build.create_client returns the model, not a client; roles._build accepts both. Full 1584 passed + e2e 5 passed → v0.1.7. Added T1.9: the CLI path (stream_run) doesn't write fork_usage.json yet.
 - 2026-10-25 T1.8 merged: grok child env drops XAI_API_KEY; claude child env drops ANTHROPIC_API_KEY/AUTH_TOKEN/BASE_URL (keeps OAUTH_TOKEN, CONFIG_DIR). doctor probes use the scrubbed env and warn `api_key_in_environment` (names only). The upstream chatgpt provider ignores OPENAI_API_KEY (uses its OAuth credential). doctor --live uses gpt-6-luna. Full 1572 passed + e2e green → v0.1.6. Residual: plain ChatClaudeCode (env=None) still inherits the env if anything bypasses claude_args; T1.6 routes the registry through claude_args.
