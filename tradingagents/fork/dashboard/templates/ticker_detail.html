@@ -34,7 +34,8 @@
       {{ c.notice(price_state.title ~ ". " ~ price_state.hint, "warn") }}
       <p class="dim td-retry"><a href="/tickers/{{ symbol | urlencode }}/detail">Try again</a></p>
     {% else %}
-      {% if price_state.state == "stale" %}{{ c.notice(price_state.title, "warn") }}{% endif %}
+      {% if price_state.state == "stale" %}<div id="td-stale-server">{{ c.notice(price_state.title, "warn") }}</div>{% endif %}
+      <p class="notice tone-warn td-stale" id="td-stale" role="status" hidden></p>
       <div class="td-toolbar">
         <div class="td-ranges" id="td-ranges" role="group" aria-label="Chart range" hidden>
           <button type="button" class="td-range" data-range="30">1M</button>
@@ -61,7 +62,7 @@
         </div>
       </div>
       <p class="dim rn-foot td-foot">
-        {{ price.n }} daily bars{% if price %}, range {{ price.low }} to {{ price.high }}{% endif %}.
+        {% if price %}{{ price.n }} daily bars, range {{ price.low }} to {{ price.high }}.{% else %}No daily bars cached yet.{% endif %}
         {{ n_markers }} decision marker{{ "" if n_markers == 1 else "s" }}; shadow runs are not plotted.
         <span class="td-foot-js" id="td-foot-js" hidden>Hover a marker for the call and thesis.</span>
         Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts&trade;</a> (Apache-2.0, served locally).

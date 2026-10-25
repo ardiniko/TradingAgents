@@ -176,15 +176,40 @@
     stateEl.hidden = false;
   }
 
+  var ERROR_TEXT = {
+    rate_limited: "Price source is rate limiting — try again in a minute",
+    network: "Couldn't reach the price source",
+    no_data: "No price history for this symbol",
+    invalid_symbol: "Not a valid symbol",
+    unavailable: "Prices unavailable"
+  };
+
+  function errorText(category) {
+    return Object.prototype.hasOwnProperty.call(ERROR_TEXT, category) ? ERROR_TEXT[category] : ERROR_TEXT.unavailable;
+  }
+
+  function showStale() {
+    var note = document.getElementById("td-stale");
+    if (!note) return;
+    note.textContent = "Showing cached prices (source unavailable)";
+    note.hidden = false;
+    var server = document.getElementById("td-stale-server");
+    if (server) server.hidden = true;   // the JS notice replaces the server-rendered one
+  }
+
   fetch(host.getAttribute("data-src"), { credentials: "same-origin", headers: { Accept: "application/json" } })
     .then(function (res) {
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return res.json();
+      // 404 (invalid symbol) still carries a JSON body with the error category
+      return res.json().catch(function () { return null; }).then(function (body) {
+        if (!res.ok && !(body && body.error)) throw new Error("HTTP " + res.status);
+        return body;
+      });
     })
     .then(function (data) {
       if (!data || !Array.isArray(data.bars) || data.bars.length === 0) {
-        return fail("No price bars to draw. The table shows the latest bars, if any.");
+        return fail(errorText(data && data.error));
       }
+      if (data.stale) showStale();
       draw(data);
     })
     .catch(function () {
