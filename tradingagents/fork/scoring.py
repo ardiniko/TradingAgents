@@ -2,12 +2,15 @@
 
 Honest timing (T5.6): a decision's entry is the FIRST daily close strictly after its ``decided_at``
 (``trade_date`` is only the data date the analysis used). US: the XNYS session close; crypto: the
-00:00 UTC close, i.e. the next UTC date; non-US: the first weekday after the decided_at UTC date.
+bar of the decided_at UTC date (Yahoo stamps bar D at its UTC open; it is final at D+1 00:00Z);
+non-US: the first weekday after the decided_at UTC date.
 Horizons h in {1,5,20} count from the entry session (XNYS sessions / calendar days / weekdays). A
-horizon is due once its close has happened (date < as_of, or equal and past the close). US and
+horizon is due once its bar is final (date < as_of, or equal and past ``_close_complete``). US and
 crypto need the exact entry/horizon closes and exact benchmark dates, else ``no_exact_price``; only
-the non-US weekday fallback tolerates up to 5 stale days. ``as_of`` may not be later than today in
-New York. The Hold band is base x sqrt(h) (see ``HOLD_BASE``).
+the non-US weekday fallback tolerates gaps of up to 5 days: the entry close is the first close on
+or after the entry date (never an earlier one), the horizon close the last on or before the
+horizon date. ``as_of`` may not be later than today in New York. The Hold band is base x sqrt(h):
+1% equities/ETFs, 3% crypto (see ``HOLD_BASE``).
 
 Calendars: XNYS sessions for US equities/ETFs; calendar days for crypto; every other market
 (regional, ``non_us_equity``) falls back to plain weekdays (no regional holiday calendar), so a
@@ -100,14 +103,16 @@ def entry_date(decided_at: datetime, asset_class: str) -> date:
     """Date of the first daily close strictly after ``decided_at`` (aware datetime).
 
     US equities/ETFs: the XNYS session close (16:00 America/New_York, early closes honoured).
-    Crypto: the 00:00 UTC daily close, so always the next UTC date. Everything else: the first
+    Crypto: Yahoo stamps bar D at its UTC open and the bar is final at D+1 00:00Z, so the first
+    close after the decision is the bar of the decision's UTC date (a decision at exactly D 00:00Z
+    also enters on bar D: it opens then and closes after the decision). Everything else: the first
     weekday whose date is after the UTC date of the decision (the local close time is unknown, so
     this never reuses a close that may already have happened). The decision's ``trade_date`` is
     only the data date the analysis used; it plays no part here.
     """
     decided = decided_at.astimezone(UTC)
     if asset_class == "crypto":
-        return decided.date() + timedelta(days=1)
+        return decided.date()
     if asset_class in US_CLASSES:
         try:
             import pandas as pd
@@ -157,23 +162,6 @@ def _close_complete(day: date, asset_class: str) -> datetime:
     return datetime.combine(day + timedelta(days=1), time(0), UTC)
 
 
-def horizon_date(trade_date: date, horizon: int, asset_class: str) -> date:
-    """The date h trading days after ``trade_date`` (crypto: h calendar days)."""
-    if asset_class == "crypto":
-        return trade_date + timedelta(days=horizon)
-    if asset_class in ("us_equity", "us_etf"):
-        try:
-            import exchange_calendars as xcals
-            import pandas as pd
-
-            cal = xcals.get_calendar("XNYS")
-            base = cal.date_to_session(pd.Timestamp(trade_date), direction="previous")
-            return cal.session_offset(base, horizon).date()
-        except Exception:   # noqa: BLE001 - calendar bounds / import trouble: weekdays
-            logger.warning("exchange calendar unavailable, using weekdays")
-    return _weekday_offset(trade_date, horizon)
-
-
 def hold_band(horizon: int = 1, asset_class: str | None = None) -> float:
     """Half-width of the Hold hit band: ``HOLD_BASE`` (1% equities/ETFs, 3% crypto) x sqrt(h)."""
     base = HOLD_BASE_CRYPTO if asset_class == "crypto" else HOLD_BASE
@@ -201,6 +189,17 @@ def _close_on_or_before(series: Mapping[date, float], target: date) -> tuple[dat
         return None
     day = max(days)
     if (target - day).days > MAX_STALE_DAYS:
+        return None
+    return day, float(series[day])
+
+
+def _close_on_or_after(series: Mapping[date, float], target: date) -> tuple[date, float] | None:
+    """The first close dated >= target and at most MAX_STALE_DAYS later; earlier bars are never used."""
+    days = [d for d, v in series.items() if d >= target and v and v > 0]
+    if not days:
+        return None
+    day = min(days)
+    if (day - target).days > MAX_STALE_DAYS:
         return None
     return day, float(series[day])
 
@@ -338,8 +337,8 @@ def settle(conn: sqlite3.Connection, *, as_of: date | str | None = None, horizon
         exact = klass in EXACT_CLASSES
         if exact:    # US / crypto: the very entry and horizon closes, no staleness
             c0, c1 = _close_on(own, entry), _close_on(own, hdate)
-        else:        # non-US weekday fallback: a local holiday may leave the close up to 5 days stale
-            c0, c1 = _close_on_or_before(own, entry), _close_on_or_before(own, hdate)
+        else:        # non-US weekday fallback: entry searched forward (never a pre-entry bar), horizon back
+            c0, c1 = _close_on_or_after(own, entry), _close_on_or_before(own, hdate)
         if c0 is None or c1 is None or c1[0] <= c0[0]:
             result.skipped["no_exact_price" if exact else "no_price"] += 1
             continue

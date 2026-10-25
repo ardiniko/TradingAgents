@@ -71,9 +71,10 @@ def run_settle(conn, table, **kw):
     ("2026-11-25T23:00:00", "us_equity", date(2026, 11, 27)),    # Thanksgiving Thursday is closed
     ("2026-11-02T20:30:00", "us_equity", date(2026, 11, 2)),     # after DST ends the close is 21:00Z
     ("2026-11-02T21:00:00", "us_etf", date(2026, 11, 3)),
-    ("2026-10-25T08:00:00", "crypto", date(2026, 10, 26)),
-    ("2026-10-26T00:00:00", "crypto", date(2026, 10, 27)),       # exactly at the close: strictly after
-    ("2026-10-25T23:59:59", "crypto", date(2026, 10, 26)),
+    # crypto bar D is stamped at its UTC open and closes at D+1 00:00Z: the entry bar is decided's UTC date
+    ("2026-10-25T08:00:00", "crypto", date(2026, 10, 25)),
+    ("2026-10-26T00:00:00", "crypto", date(2026, 10, 26)),       # bar opens now, closes after the decision
+    ("2026-10-25T23:59:59", "crypto", date(2026, 10, 25)),
     ("2026-10-25T08:00:00", "non_us_equity", date(2026, 10, 26)),   # Sunday -> Monday
     ("2026-10-30T08:00:00", "non_us_equity", date(2026, 11, 2)),    # Friday -> Monday
 ])
@@ -103,14 +104,14 @@ def test_backdated_us_decision_enters_on_the_next_close(conn):
     assert r["close_at_horizon"] == pytest.approx(100.0 + 26)     # Tue Oct 27
 
 
-def test_backdated_crypto_decision_enters_on_the_2026_10_26_close(conn):
-    decide(conn, ticker="ETH-USD", klass="crypto")
+def test_backdated_crypto_decision_enters_on_the_bar_closing_2026_10_26_0000z(conn):
+    decide(conn, ticker="ETH-USD", klass="crypto")     # decided 2026-10-25T08:00Z
     t = {"ETH-USD": series(lambda d: 100.0 + (d - date(2026, 10, 1)).days, weekends=True),
          "BTC-USD": series(lambda d: 1000.0, weekends=True)}
     run_settle(conn, t)
     (r,) = rows(conn)
-    assert r["close_at_decision"] == pytest.approx(125.0)   # Oct 26
-    assert r["close_at_horizon"] == pytest.approx(126.0)    # Oct 27
+    assert r["close_at_decision"] == pytest.approx(124.0)   # bar Oct 25 (closes Oct 26 00:00Z)
+    assert r["close_at_horizon"] == pytest.approx(125.0)    # bar Oct 26
 
 
 def test_a_close_at_or_before_decided_at_is_never_used(conn):
@@ -121,14 +122,14 @@ def test_a_close_at_or_before_decided_at_is_never_used(conn):
     assert rows(conn) == [] and res.skipped["no_exact_price"] == 1
 
 
-def test_non_us_entry_uses_the_next_weekday_with_stale_fallback(conn):
+def test_non_us_entry_searches_forward_for_the_next_available_close(conn):
     decide(conn, ticker="7203.T", klass="non_us_equity")
     own = {d: v for d, v in series(lambda d: 100.0 + d.day).items() if d != date(2026, 10, 26)}  # local holiday
     t = {"7203.T": own, "^N225": series(lambda d: 500.0)}
-    run_settle(conn, t)
+    run_settle(conn, t, horizons=(5,))
     (r,) = rows(conn)
-    assert r["close_at_decision"] == pytest.approx(123.0)    # last close on or before Oct 26 is Fri Oct 23
-    assert r["close_at_horizon"] == pytest.approx(127.0)     # Oct 27
+    assert r["close_at_decision"] == pytest.approx(127.0)    # first close on or after Oct 26 is Tue Oct 27
+    assert r["close_at_horizon"] == pytest.approx(102.0)     # 5 weekdays after Oct 26 = Mon Nov 2
 
 
 # --- 2. strict dates ---------------------------------------------------------------------------
@@ -191,11 +192,11 @@ def test_horizon_due_only_after_the_close(conn):
 
 
 def test_crypto_day_bar_is_due_only_once_the_day_is_over(conn):
-    decide(conn, ticker="ETH-USD", klass="crypto")     # entry Oct 26, 1d = Oct 27
+    decide(conn, ticker="ETH-USD", klass="crypto")     # entry bar Oct 25, 1d bar Oct 26 (final Oct 27 00:00Z)
     t = {"ETH-USD": series(lambda d: 100.0, weekends=True), "BTC-USD": series(lambda d: 1.0, weekends=True)}
-    res = run_settle(conn, t, as_of=date(2026, 10, 27), now=utc("2026-10-27T18:00:00"))
+    res = run_settle(conn, t, as_of=date(2026, 10, 26), now=utc("2026-10-26T18:00:00"))
     assert rows(conn) == [] and res.skipped["not_due"] == 1
-    run_settle(conn, t, as_of=date(2026, 10, 28), now=utc("2026-10-28T18:00:00"))
+    run_settle(conn, t, as_of=date(2026, 10, 26), now=utc("2026-10-27T00:00:00"))   # NY date still Oct 26
     assert len(rows(conn)) == 1
 
 
@@ -232,9 +233,9 @@ def test_settle_applies_the_scaled_band_per_asset_class(conn):
     # A Hold with a +5% excess over 5 days: outside the 2.24% equity band, inside the 6.71% crypto band.
     decide(conn, ticker="AAA", rating="Hold")
     decide(conn, ticker="SELF-USD", rating="Hold", klass="crypto")
-    # equity: entry Oct 26, 5 sessions later = Nov 2; crypto: entry Oct 26, 5 days later = Oct 31
+    # equity: entry Oct 26, 5 sessions later = Nov 2; crypto: entry bar Oct 25, 5 days later = Oct 30
     t = {"AAA": series(lambda d: 105.0 if d >= date(2026, 11, 2) else 100.0), "SPY": series(lambda d: 400.0),
-         "SELF-USD": series(lambda d: 105.0 if d >= date(2026, 10, 31) else 100.0, weekends=True),
+         "SELF-USD": series(lambda d: 105.0 if d >= date(2026, 10, 30) else 100.0, weekends=True),
          "BTC-USD": series(lambda d: 1.0, weekends=True)}
     run_settle(conn, t, horizons=(5,))
     by = {conn.execute("SELECT ticker FROM decisions WHERE id=?", (r["decision_id"],)).fetchone()[0]: r["hit"]
