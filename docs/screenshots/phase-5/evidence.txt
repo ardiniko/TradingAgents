@@ -21,3 +21,11 @@ so entry = first close after decided_at (US 2026-10-26 16:00 NY; crypto 2026-10-
 Before T5.6 the same DB gave "would settle 2" (BTC-USD/ETH-USD 1d on 2026-10-24, i.e. hindsight). Now 0 due.
 CASH self-benchmark for BTC-USD: covered by tests/fork/test_scoring_selfbench.py (no real horizon is due yet).
 Suites at bf4b191: full 2624 passed / 1 skipped (exit 0); e2e 90 passed (exit 0); ruff clean; tree clean.
+
+=== Phase 5 gate round 3 evidence (main, 2026-10-25 ~10:35 UTC, HEAD 8e941a8 incl. T5.8 + T4.13; on a COPY of the owner DB) ===
+Owner DB settlements before: 0 (checked read-only via sqlite backup source).
+$ tradingagents settle --dry-run            -> "would settle 0 / skipped: not_due 11", exit 0
+$ tradingagents settle --as-of 2030-01-01   -> "as_of 2030-01-01 is later than today in New York (2026-10-25)", exit 2
+Crypto entry now = bar dated decided_at.date() UTC (final at D+1 00:00Z): BTC/ETH decided 2026-10-25T08:xxZ -> entry bar 10-25, 1d bar 10-26, due after 2026-10-27 00:00Z.
+Non-US entry close searched forward (first close on/after entry, <=5 days); horizon close on-or-before. Tests: tests/fork/test_t58_entry.py.
+Suites at 8e941a8: full 2635 passed / 1 skipped (exit 0); e2e 90 passed (exit 0); ruff clean; tree clean.
