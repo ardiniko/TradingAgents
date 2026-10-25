@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 12% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
+Overall: 15% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 0
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -30,7 +30,7 @@ Gate: full suite green · `-m e2e` green · advisor sign-off → merge to develo
   - Accept: the live run is executed once by the builder (a few cents of subscription quota), and its findings decide the X allowlist used in T2.1.
 - [x] T0.4 FORK.md entry point · slice D · owns: FORK.md · deps: — · ETA 20m · attempts 0
   - Accept: FORK.md covers the fork's purpose, the three subscription logins (`claude` login, `grok login`, `tradingagents login chatgpt`), "subscriptions only, never API keys or token proxies", the upstream sync policy, and links to docs/. README.md is not modified.
-- [~] T0.5 Gate fix: probe script safe to rerun · slice A · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py · deps: T0.3 · ETA 30m · attempts 0
+- [x] T0.5 Gate fix: probe script safe to rerun · slice A · owns: scripts/probe_subscriptions.py, tests/fork/test_probe_parse.py · deps: T0.3 · ETA 30m · attempts 0
   - Accept: the `grok-x-allowlist` call is removed from the plan (its 2026-10-25 result stays recorded in the md).
   - Accept: `X_DENYLIST` = the exact T2.1 list, including both `run_terminal_cmd` and `run_terminal_command`, `open_page*`, `scheduler_*`, `spawn_subagent`, `use_tool`, `search_tool`, `image_*`, `*_to_video` (exact names taken from the grok tool listing in DECISIONS #9). A unit test asserts the list.
   - Accept: `run_cli` aborts (no further calls) if stderr contains "names no tool". A unit test covers it.

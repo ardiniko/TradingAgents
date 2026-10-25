@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T0.5 merged: probe drops the allowlist call, 33-name denylist, aborts on "names no tool", refuses overwrite (--suffix), errors as rc+category only. Full 1400 passed + e2e green → v0.0.5.
 - 2026-10-25 Phase 0 gate round 1: tester 5/5 pass; advisor PASS WITH FIXES (5 must-fixes) → added T0.5 (probe safety) and T0.6 (sandbox bypasses + grok fixture shape); MISTAKES #19–#20, DECISIONS #33–#34; T3.5 must pass --analysts.
 - 2026-10-25 T0.3 merged: probe script + docs/probes/2026-10-25.md. The Grok X allowlist failed; a denylist + streaming-json works (≈50s, 38k tokens). T2.1 tightened, MISTAKES #13/#14/#17/#18, DECISIONS #31–#32. The builder exceeded the live-call budget (≈$0.9 notional quota). Full + e2e green → v0.0.4. Phase 0 tasks all done.
 - 2026-10-25 T0.1 merged: autouse `_cli_sandbox` blocks real claude/grok/codex (RealCLIBlocked), fakes in tests/fork/fakes (FAKE_CLI_SCRIPT, FAKE_CLI_LOG; error fixtures are guessed wording, not measured), full 1379 passed + e2e green → v0.0.3.
