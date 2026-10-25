@@ -1,0 +1,9 @@
+{"_unmeasured": true, "_stream": [
+  {"type": "thought", "data": "Searching X for the cashtag."},
+  {"type": "tool_call", "toolCallId": "call_1", "title": "X search: $NVDA", "kind": "search", "status": "in_progress", "toolName": "x_keyword_search", "rawInput": {"query": "$NVDA"}, "content": [], "locations": []},
+  {"type": "tool_call_update", "toolCallId": "call_1", "status": "completed", "content": [], "rawOutput": {"name": "x_keyword_search"}, "locations": []},
+  {"type": "text", "data": "{\"score\": 0.35, \"post_volume_trend\": \"rising\", \"themes\": [\"earnings\", \"AI demand\"], "},
+  {"type": "text", "data": "\"notable_posts\": [{\"url\": \"https://x.com/fakeuser/status/1\", \"author\": \"fakeuser\", \"ts\": \"2026-10-25T09:30:00Z\", \"text\": \"fake post about the stock\"}], \"warnings\": [\"bot\"]}"},
+  {"type": "usage", "messageId": "resp_1", "stopReason": "end_turn", "usage": {"input_tokens": 100, "output_tokens": 50, "cache_read_input_tokens": 10, "cache_creation_input_tokens": 0, "reasoning_tokens": 5}},
+  {"type": "end", "stopReason": "end_turn", "sessionId": "fake-session", "requestId": "fake-request", "num_turns": 2, "usage": {"input_tokens": 100, "output_tokens": 50, "reasoning_tokens": 5, "total_tokens": 165, "cache_read_input_tokens": 10, "cache_creation_input_tokens": 0}, "total_cost_usd": 0.01}
+]}

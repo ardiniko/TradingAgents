@@ -1,0 +1,8 @@
+{"_unmeasured": true, "_stream": [
+  {"type": "tool_call", "toolCallId": "call_1", "title": "Shell", "status": "in_progress", "toolName": "run_terminal_cmd", "rawInput": {}},
+  {"type": "tool_call_update", "toolCallId": "call_1", "status": "completed", "rawOutput": {"name": "run_terminal_cmd"}},
+  {"type": "tool_call", "toolCallId": "call_2", "title": "X search: $NVDA", "status": "in_progress", "toolName": "x_keyword_search", "rawInput": {}},
+  {"type": "tool_call_update", "toolCallId": "call_2", "status": "completed", "rawOutput": {"name": "x_keyword_search"}},
+  {"type": "text", "data": "{\"score\": 0.0, \"post_volume_trend\": \"flat\", \"themes\": [], \"notable_posts\": [], \"warnings\": []}"},
+  {"type": "end", "stopReason": "end_turn", "num_turns": 3, "usage": {"input_tokens": 10, "output_tokens": 5, "reasoning_tokens": 0, "total_tokens": 15, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}
+]}
