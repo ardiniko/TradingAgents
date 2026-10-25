@@ -100,8 +100,7 @@ def test_doctor_probes_run_with_scrubbed_env(monkeypatch):
     monkeypatch.setattr(d.subprocess, "run", fake_run)
     d.probe_claude(which=lambda n: f"/usr/bin/{n}")
     d.probe_grok(which=lambda n: f"/usr/bin/{n}", environ={"GROK_HOME": "/nonexistent"})
-    d.live_checks({"grok": d.Status(cli_path="/usr/bin/grok", logged_in=True)}, calls={})
-    assert len(seen) >= 5
+    assert len(seen) >= 4   # the grok live path is now the registry client (scrubbed in test_grok_build)
     for binary, env in seen:
         assert env is not None
         banned = set(CLAUDE_SCRUBBED) if binary.endswith("claude") else {"XAI_API_KEY"}
@@ -130,10 +129,10 @@ def test_doctor_warns_names_only(value):
 def test_doctor_no_warning_when_clean_and_warning_keeps_ok():
     def runner(argv, timeout):
         if argv[-1] == "--version":
-            return 0, "1.2.3", ""
+            return 0, (d.TESTED_CLAUDE_VERSION if argv[0].endswith("claude") else d.TESTED_GROK_VERSION), ""
         if argv[1:] == ["models"]:
             return 0, "", "You are logged in with grok.com."
-        return 0, json.dumps({"loggedIn": True}), ""
+        return 0, json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
 
     kw = {"runner": runner, "which": lambda n: f"/usr/bin/{n}",
           "chatgpt": lambda: d.Status(logged_in=True)}

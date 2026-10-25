@@ -11,6 +11,17 @@ from typer.testing import CliRunner
 from tradingagents.fork import doctor as d
 
 REAL_COLLECT = d.collect
+
+
+@pytest.fixture(autouse=True)
+def no_real_cli_client(monkeypatch):
+    """Guard: no doctor test may build a real provider client unless it stubs the live call."""
+    from tradingagents.fork.providers import registry
+
+    def blocked(*a, **k):
+        raise AssertionError("doctor test built a real CLI client; stub live_calls")
+
+    monkeypatch.setattr(registry, "create_registered_client", blocked)
 SECRETS = "me@example.com eyJhbGciOiJIUzI1NiJ9.payload.sig sk-abcdefghijklmnop1234 org-Secret"
 LOGGED_IN = "You are logged in with grok.com.\n\nDefault model: grok-4.7\n"
 
@@ -35,7 +46,8 @@ def which(name):
 
 
 def claude_runner(logged_in=True):
-    body = json.dumps({"loggedIn": logged_in, "email": "me@example.com", "orgName": "org-Secret"})
+    body = json.dumps({"loggedIn": logged_in, "email": "me@example.com", "orgName": "org-Secret",
+                       "authMethod": "claude.ai", "apiProvider": "firstParty"})
     return make_runner({("--version",): (0, "2.1.310 (Claude Code)\n", ""),
                         ("auth", "status", "--json"): (0 if logged_in else 1, body, SECRETS)})
 
@@ -184,8 +196,9 @@ def test_doctor_listed_in_help():
 def test_live_checks_stubbed():
     called = []
     report = collect(live=True, live_calls={"chatgpt": lambda: called.append("chatgpt"),
-                                            "claude": lambda: called.append("claude")})
-    assert called == ["chatgpt", "claude"]
+                                            "claude": lambda: called.append("claude"),
+                                            "grok": lambda: called.append("grok")})
+    assert called == ["chatgpt", "claude", "grok"]
     assert {r["live"] for r in report["subscriptions"].values()} == {"ok"}
     assert report["ok"] is True
 
@@ -194,7 +207,8 @@ def test_live_failure_and_skips_do_not_leak():
     def fail():
         raise RuntimeError(SECRETS)
 
-    report = collect(live=True, chatgpt_ok=False, live_calls={"claude": fail})
+    report = collect(live=True, chatgpt_ok=False,
+                     live_calls={"claude": fail, "chatgpt": fail, "grok": lambda: None})
     rows = report["subscriptions"]
     assert rows["claude"]["live"] == "failed" and rows["chatgpt"]["live"] == "skipped: not logged in"
     assert report["ok"] is False
@@ -205,16 +219,15 @@ def test_live_not_installed_is_skipped_note():
     def missing():
         raise NotImplementedError
 
-    report = collect(live=True, live_calls={"claude": missing, "chatgpt": lambda: None})
+    report = collect(live=True, live_calls={"claude": missing, "chatgpt": lambda: None,
+                                            "grok": lambda: None})
     assert report["subscriptions"]["claude"]["live"] == "skipped: client not installed"
     assert report["ok"] is True
 
 
-def test_grok_live_uses_empty_tools():
-    runner = grok_runner()
-    runner.calls.clear()
+def test_grok_live_goes_through_registry_grok_build(monkeypatch):
+    seen = []
+    monkeypatch.setattr(d, "_registry_live", lambda p, m: lambda: seen.append((p, m)))
     statuses = {"grok": d.Status(cli_path="/usr/bin/grok", logged_in=True)}
-    runner2 = make_runner({("-p", d.LIVE_PROMPT, "--tools", ""): (0, "OK", "")})
-    d.live_checks(statuses, runner2)
-    assert statuses["grok"].live == "ok"
-    assert runner2.calls == [["/usr/bin/grok", "-p", d.LIVE_PROMPT, "--tools", ""]]
+    d.live_checks(statuses)
+    assert statuses["grok"].live == "ok" and seen[-1][0] == "grok_build"
