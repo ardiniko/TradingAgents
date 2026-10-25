@@ -174,7 +174,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
 - [~] T3.2 Record every analysis · slice A · owns: tradingagents/fork/recorder.py, tradingagents/graph/trading_graph.py (one post-propagate hook), tests/fork/test_recorder.py, tests/e2e/test_recording_e2e.py · deps: T3.1, T2.3 · ETA 1h · attempts 0
   - Accept: every analysis path (CLI, scan-promoted, daily, dashboard job) writes its run/decision/role_calls/x_payload rows. `inputs_hash` is sha256 of the canonical prefetched inputs.
   - Accept: `fork_usage.json` data lands in `role_calls`. A recorder failure never fails the analysis (it is logged instead).
-- [~] T3.3 Doctor-before-daily health snapshot · slice B · owns: tradingagents/fork/health.py, tests/fork/test_health.py · deps: T1.5, T3.1 · ETA 45m · attempts 0
+- [x] T3.3 Doctor-before-daily health snapshot · slice B · owns: tradingagents/fork/health.py, tests/fork/test_health.py · deps: T1.5, T3.1 · ETA 45m · attempts 0
   - Accept: `health.snapshot()` stores, per subscription, ok/expires_at in the DB, and flags a Grok expiry ≤48h. An invalid Grok login yields `grok_ok=false` without raising.
 - [x] T3.4 systemd user timer + installer · slice C · owns: scripts/systemd/tradingagents-daily.service, scripts/systemd/tradingagents-daily.timer, scripts/install-timer.sh, tests/fork/test_systemd_units.py · deps: — · ETA 45m · attempts 0
   - Accept: the timer has `OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York` and `Persistent=true`. The service runs `uv run --project <repo> tradingagents daily` with `TRADINGAGENTS_NO_UPDATE_CHECK=1`.

@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T3.3 merged: fork/health.py snapshot()/latest()/is_stale()/run_lock_held(). Whitelisted payload; the lock probe reads /proc/locks without taking the lock. Daily must snapshot BEFORE taking the run lock. Full green → v0.2.11.
 - 2026-10-25 T3.1 merged: fork/store (migration 0001: 10 tables, append-only triggers on decisions/settlements, WAL, atomic job claim, typed read API for the dashboard). The migration SQL was added to package-data in pyproject, and the ARCHITECTURE schema updated. Verified: full + e2e + ruff green → v0.2.10.
 - 2026-10-25 T3.4 merged: tradingagents-daily.{service,timer} templates + scripts/install-timer.sh (dry-run/uninstall/print-next; PATH includes ~/.local/bin for claude/grok). The next elapse is Mon 2026-10-26 12:00 GMT (08:00 EDT). Linger is OFF on this machine, so the timer fires only while the owner is logged in; enabling linger is the owner's choice. Run the installer from the main checkout, not a worktree. Verified: 1858 passed, e2e 16 → v0.2.9.
 - 2026-10-25 06:55 Owner leaves for the night (back 12:00): overnight mandate + answers recorded (DECISIONS #45). Starter watchlist written; sleep inhibitor held to ≈12:05; timer enable authorised; dashboard = dark terminal; T4.6 + T4.7 added.

@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T3.3 Health snapshot (doctor-before-daily) (v0.2.11)
 - T3.1 Decision-log store (SQLite, append-only) (v0.2.10)
 - T3.4 systemd user timer + installer (v0.2.9)
 - T2.8 Scan/X consolidation + unknown asset class (v0.2.8)
