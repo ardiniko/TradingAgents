@@ -165,10 +165,10 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: `asset_class.classify()` returns `unknown` for a symbol the lookup can't resolve and that isn't a known crypto base (e.g. X-only tickers like ZEC, HYPE). `scan --analyze-top` skips `unknown` symbols with a logged note. Tests cover it.
   - Accept: the X-buzz call records usage/wall_ms the same way the X fetch does (≈207 s, ≈153k tokens measured live, DECISIONS #44).
 
-## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: todo
+## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: active (stacked on phase/2-sentiment while gate 2 runs)
 Milestone: the weekday timer runs the scan + watchlist, records every decision, and writes a digest. Lean profile measured.
 Gate: full + e2e green · tester runs `tradingagents daily` live once and reviews the digest · advisor sign-off → tag v0.4.0
-- [ ] T3.1 Decision-log store (SQLite, append-only) · slice A · owns: tradingagents/fork/store/**, tests/fork/test_store.py · deps: T1.6 · ETA 1h30 · attempts 0
+- [~] T3.1 Decision-log store (SQLite, append-only) · slice A · owns: tradingagents/fork/store/**, tests/fork/test_store.py · deps: T1.6 · ETA 1h30 · attempts 0
   - Accept: numbered migrations create the ARCHITECTURE schema idempotently, in WAL mode. SQL triggers reject UPDATE/DELETE on `decisions` (tested).
   - Accept: a typed API writes runs, decisions, role_calls, x_payloads and scans, and reads the recent runs and ticker history.
 - [ ] T3.2 Record every analysis · slice A · owns: tradingagents/fork/recorder.py, tradingagents/graph/trading_graph.py (one post-propagate hook), tests/fork/test_recorder.py, tests/e2e/test_recording_e2e.py · deps: T3.1, T2.3 · ETA 1h · attempts 0
@@ -176,7 +176,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
   - Accept: `fork_usage.json` data lands in `role_calls`. A recorder failure never fails the analysis (it is logged instead).
 - [ ] T3.3 Doctor-before-daily health snapshot · slice B · owns: tradingagents/fork/health.py, tests/fork/test_health.py · deps: T1.5, T3.1 · ETA 45m · attempts 0
   - Accept: `health.snapshot()` stores, per subscription, ok/expires_at in the DB, and flags a Grok expiry ≤48h. An invalid Grok login yields `grok_ok=false` without raising.
-- [ ] T3.4 systemd user timer + installer · slice C · owns: scripts/systemd/tradingagents-daily.service, scripts/systemd/tradingagents-daily.timer, scripts/install-timer.sh, tests/fork/test_systemd_units.py · deps: — · ETA 45m · attempts 0
+- [~] T3.4 systemd user timer + installer · slice C · owns: scripts/systemd/tradingagents-daily.service, scripts/systemd/tradingagents-daily.timer, scripts/install-timer.sh, tests/fork/test_systemd_units.py · deps: — · ETA 45m · attempts 0
   - Accept: the timer has `OnCalendar=Mon..Fri *-*-* 08:00:00 America/New_York` and `Persistent=true`. The service runs `uv run --project <repo> tradingagents daily` with `TRADINGAGENTS_NO_UPDATE_CHECK=1`.
   - Accept: `systemd-analyze calendar` validates the schedule (the test skips if it is unavailable).
   - Accept: the installer is idempotent, supports `--uninstall` and prints the next trigger. Tests never enable the units.
