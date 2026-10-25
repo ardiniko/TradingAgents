@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T1.3 claude_code isolation args + error mapping (v0.1.3)
 - T1.2 Role map, llm_for(role) seam, capability validation, fork provider registry (v0.1.2)
 - T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged (v0.1.1)
 

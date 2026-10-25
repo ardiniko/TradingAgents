@@ -54,7 +54,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: `config["fork"]["roles"]` maps every role in ARCHITECTURE's role table to `{provider, model, effort?, fallback[]}`. Env `TRADINGAGENTS_ROLE_<ROLE>=provider:model[:effort]` overrides it.
   - Accept: mapping the market, news or fundamentals analyst to `claude_code` or `grok_build` raises `RoleCapabilityError` at graph construction, naming the role.
   - Accept: the default fork role map equals the ARCHITECTURE table. ChatGPT model ids are validated against the provider's model list (mocked in tests). The actual ids are recorded in DECISIONS.
-- [~] T1.3 claude_code isolation args + error mapping · slice B · owns: tradingagents/fork/providers/claude_args.py, tradingagents/llm_clients/claude_code_client.py (seam only, ≤6 lines), tests/fork/test_claude_isolation.py · deps: T1.2 · ETA 45m · attempts 0
+- [x] T1.3 claude_code isolation args + error mapping · slice B · owns: tradingagents/fork/providers/claude_args.py, tradingagents/llm_clients/claude_code_client.py (seam only, ≤6 lines), tests/fork/test_claude_isolation.py · deps: T1.2 · ETA 45m · attempts 0
   - Accept: a unit test asserts the exact argv for plain and `--json-schema` calls:
     - it includes `-p`, `--tools ""`, `--setting-sources ""`, `--strict-mcp-config`, `--disable-slash-commands`, `--exclude-dynamic-system-prompt-sections`, `--no-session-persistence`, `--output-format json`, `--system-prompt <role prompt>`, `--model <alias>`, and optionally `--effort`;
     - cwd is a fresh temp dir;
