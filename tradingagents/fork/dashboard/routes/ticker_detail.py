@@ -12,6 +12,7 @@ when they are plain http(s) URLs.
 from __future__ import annotations
 
 import contextlib
+import re
 from collections.abc import Iterator
 from datetime import date, timedelta
 from typing import Any
@@ -27,7 +28,7 @@ from tradingagents.fork.store.models import RetailPayload, XPayload
 
 router = APIRouter()
 
-SYMBOL_RE = runs_mod.SYMBOL_RE
+SYMBOL_RE = re.compile(r"^[A-Za-z0-9^][A-Za-z0-9.^=-]{0,14}$")   # leading alphanumeric or ^: no "-H", ".."
 HISTORY_CAP = 500
 HISTORY_SHOWN = 25
 MARKER_CAP = 80
@@ -117,9 +118,15 @@ def _markers(history: list, bars: tuple[dict, ...]) -> list[dict[str, Any]]:
     return out[-MARKER_CAP:]
 
 
+class _NoPrice(dict):
+    """Falsy stand-in for "no bars yet": the template reads ``price.n`` even when ``price`` is falsy."""
+
+    n = 0
+
+
 def _price_summary(result: prices.PriceResult) -> dict[str, Any] | None:
     if not result.bars:
-        return None
+        return _NoPrice()
     last = result.bars[-1]
     prev = result.bars[-2] if len(result.bars) > 1 else None
     change = (last["close"] / prev["close"] - 1) if prev else None
@@ -130,7 +137,9 @@ def _price_summary(result: prices.PriceResult) -> dict[str, Any] | None:
             "n": len(result.bars), "first": result.bars[0]["time"]}
 
 
-def _price_state(result: prices.PriceResult) -> dict[str, Any]:
+def _price_state(result: prices.PriceResult, *, cache_only: bool = False) -> dict[str, Any]:
+    if cache_only and result.error == "unavailable" and not result.bars:   # cold cache: the chart JS fetches
+        return {"state": "loading", "title": "Loading prices", "hint": "", "category": None, "stale": False}
     if result.error and not result.bars:
         title, hint = ERROR_TEXT.get(result.error, ERROR_TEXT["unavailable"])
         return {"state": "error", "title": title, "hint": hint, "category": result.error, "stale": False}
@@ -150,11 +159,11 @@ def _bar_rows(result: prices.PriceResult) -> list[dict[str, Any]]:
     return rows
 
 
-def _fetch(request: Request, symbol: str, history: list) -> prices.PriceResult:
+def _fetch(request: Request, symbol: str, history: list, *, allow_fetch: bool = True) -> prices.PriceResult:
     now = request.app.state.now()
     start, end = _window(history, now.date())
     return prices.ohlcv(symbol, start, end, cache_dir=prices.default_cache_dir(request.app.state.fork_home),
-                        now=now)
+                        now=now, allow_fetch=allow_fetch)
 
 
 def _not_found(request: Request) -> HTMLResponse:
@@ -191,7 +200,7 @@ def _detail_page(request: Request, conn: Any, symbol: str) -> HTMLResponse:
     history = store.ticker_history(conn, symbol, HISTORY_CAP)
     real = [d for d in history if not d.shadow]
     latest = (real or history or [None])[0]
-    result = _fetch(request, symbol, history)
+    result = _fetch(request, symbol, history, allow_fetch=False)   # cache only: Yahoo never blocks the page
     x_view, x_scores = _latest_x(conn, symbol)
     latest_view = {**runs_mod._decision_view(latest), "run_id": latest.run_id} if latest else None
     chips = [runs_mod._chip(s) for s in latest.settlements] if latest else []
@@ -205,7 +214,7 @@ def _detail_page(request: Request, conn: Any, symbol: str) -> HTMLResponse:
         request, "ticker_detail.html", active="home", page_title=f"{symbol} detail", symbol=symbol,
         asset_class=next((d.asset_class for d in history if d.asset_class), None), known=bool(history),
         latest=latest_view, report_ok=bool(latest and reports_mod.report_resolvable(request, latest)),
-        price=_price_summary(result), price_state=_price_state(result),
+        price=_price_summary(result), price_state=_price_state(result, cache_only=True),
         bar_rows=_bar_rows(result), n_markers=len(_markers(history, result.bars)),
         x=x_view, x_scores=x_scores, retail=_latest_retail(conn, symbol), chips=chips,
         has_settlements=any(r["chips"] for r in rows), history_rows=rows,

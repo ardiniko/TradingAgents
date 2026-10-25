@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from tradingagents.fork import store
 from tradingagents.fork.dashboard import prices
 from tradingagents.fork.dashboard.app import STATIC_DIR, create_app
+from tradingagents.fork.dashboard.routes import ticker_detail
 
 NOW = datetime(2026, 10, 26, 12, 0, tzinfo=UTC)   # a Monday
 XSS = "<script>alert('pwn')</script>"
@@ -238,6 +239,7 @@ def env(tmp_path, monkeypatch):
 
 def test_page_panels_and_header(env):
     client, ids, _, _ = env
+    client.get("/tickers/nvda/ohlcv.json")   # T4.11: the page renders from the cache only; the JSON warms it
     res = client.get("/tickers/nvda/detail")
     assert res.status_code == 200
     html = res.text
@@ -262,6 +264,7 @@ def test_chart_container_is_declarative_and_there_is_no_inline_script(env):
 
 def test_noscript_fallback_table_has_the_last_30_bars_newest_first(env):
     client, _, _, _ = env
+    client.get("/tickers/NVDA/ohlcv.json")   # warm the cache (the page never fetches)
     html = client.get("/tickers/NVDA/detail").text
     table = html[html.index('id="td-fallback"'):]
     table = table[:table.index("</table>")]
@@ -295,7 +298,7 @@ def test_price_failure_is_a_panel_error_not_a_500(env, monkeypatch):
     monkeypatch.setattr(prices, "fetch_bars", Fetcher(error=ConnectionError("down")))
     res = client.get("/tickers/NVDA/detail")
     assert res.status_code == 200
-    assert "Price source unreachable" in res.text and 'id="td-chart"' not in res.text
+    assert 'data-state="loading"' in res.text   # T4.11: the page never fetches; the JSON endpoint reports the error
     assert 'id="x-sentiment"' in res.text and 'id="roles"' in res.text    # the other panels survive
     data = client.get("/tickers/NVDA/ohlcv.json")
     assert data.status_code == 200 and data.json()["bars"] == [] and data.json()["error"] == "network"
@@ -306,16 +309,18 @@ def test_price_failure_is_a_panel_error_not_a_500(env, monkeypatch):
 def test_error_categories_have_specific_copy(env, monkeypatch, category, title):
     client, _, _, _ = env
     monkeypatch.setattr(prices, "fetch_bars", Fetcher(error=prices.PriceError(category)))
-    assert title in client.get("/tickers/NVDA/detail").text
+    assert client.get("/tickers/NVDA/ohlcv.json").json()["error"] == category
+    assert ticker_detail.ERROR_TEXT[category][0] == title
 
 
-def test_stale_cache_shows_a_notice_and_still_draws(env, monkeypatch):
+def test_stale_cache_still_draws_without_fetching(env, monkeypatch):
     client, _, _, home = env
     prices.write_cache(home / "price_cache", "NVDA", weekday_bars(START, NOW.date()), START, NOW.date(),
                        fetched_at=NOW - timedelta(hours=5))
-    monkeypatch.setattr(prices, "fetch_bars", Fetcher(error=ConnectionError("down")))
+    down = Fetcher(error=ConnectionError("down"))
+    monkeypatch.setattr(prices, "fetch_bars", down)
     html = client.get("/tickers/NVDA/detail").text
-    assert "Showing cached prices" in html and 'id="td-chart"' in html
+    assert 'id="td-chart"' in html and 'id="td-fallback"' in html and not down.calls
 
 
 def test_invalid_symbols_get_the_styled_404(env):

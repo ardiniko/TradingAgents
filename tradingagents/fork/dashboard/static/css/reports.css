@@ -98,3 +98,8 @@
 @media (prefers-reduced-motion: reduce) {
   .rsec summary::before { transition: none; }
 }
+
+/* aligned markdown table columns (classes, not inline style: CSP style-src 'self') */
+.md .ta-left { text-align: left; }
+.md .ta-center { text-align: center; }
+.md .ta-right { text-align: right; }

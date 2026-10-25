@@ -178,8 +178,9 @@ def test_price_failure_is_an_error_state_in_the_browser(page: Page, site):
     seen = watch(page)
     resp = page.goto(url + "/tickers/FAIL/detail", wait_until="networkidle")
     assert resp.status == 200
-    expect(page.locator("#chart-panel")).to_contain_text("Price source is rate limiting")
-    expect(page.locator("#td-chart")).to_have_count(0)
+    # T4.11: the page renders from cache only, so the failure surfaces when the chart JS asks the JSON endpoint
+    expect(page.locator("#td-chart")).to_have_attribute("data-state", "error")
+    expect(page.locator("#td-chart-state")).to_contain_text("No price bars to draw")
     expect(page.locator("#td-head")).to_contain_text("Sell")              # decision panels still render
     expect(page.locator("#roles")).to_contain_text("Throttled symbol.")
     assert_clean(seen)
