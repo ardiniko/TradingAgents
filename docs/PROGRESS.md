@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T1.12 merged: claude OSError → only FileNotFoundError is auth, others spawn_failed; max_retries pinned 0; grok scrubs XAI_*; typed errors carry no cause/context. Grok was loading ~/.claude CLAUDE.md, skills, agents and memory in headless mode; now disabled via GROK_* env (DECISIONS #41), with plugins/config.toml as the accepted residual. Full 1620 passed + e2e green → v0.1.11.
 - 2026-10-25 T1.11 attempt 1: the builder delivered doctor subscription detection (authMethod claude.ai + apiProvider firstParty observed), but 9 existing doctor tests encode the old semantics. Re-dispatched with ownership of test_doctor.py + test_subscription_env.py and an autouse no-real-client guard.
 - 2026-10-25 T1.10 merged: _Chain maps openai RateLimitError → ProviderRateLimited and Authentication/PermissionDenied + ChatGPTAuthError/Unreachable → ProviderAuthError (lazy isinstance; raised outside except, no cause/context). 400/5xx/connection errors propagate. Full 1614 passed + e2e green → v0.1.10.
 - 2026-10-25 Phase 1 gate round 1: tester 7/7 PASS; advisor PASS WITH FIXES → T1.10 (ChatGPT errors → fallback), T1.11 (doctor: subscription vs API login, real grok live argv, version pin), T1.12 (provider hardening), T1.13 (live smoke green for real). MISTAKES #22–#23, DECISIONS #40, T2.1 tightened.

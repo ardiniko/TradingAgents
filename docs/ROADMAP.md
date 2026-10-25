@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 40% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 43% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -106,7 +106,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: `probe_claude` reads `claude auth status` JSON and accepts only `apiProvider == "firstParty"` with an `authMethod` in the set observed on the owner's subscription login. Capture that set from one real run, redacted to keys plus the authMethod/apiProvider values (no email/org) and stored as a fixture. Anything else → `logged_in=false, error_category="not_subscription"`. `subscriptionType` is not used, because it is known to be unreliable.
   - Accept: the Grok live check goes through `_registry_live("grok_build", GROK_MODEL)` (the app's real argv: `--prompt-file`, `--output-format json`, `--tools ""`, empty temp cwd, scrubbed env, fail-closed on "names no tool"), not a bare `-p` from the caller's cwd.
   - Accept: doctor reports the CLI versions and warns `untested_cli_version` when `claude`/`grok` differ from the versions tested in DECISIONS (claude 2.1.310, grok 1.0.70; a constant in doctor.py).
-- [~] T1.12 Gate fix: CLI provider hardening · slice C · owns: tradingagents/fork/providers/claude_args.py, tradingagents/fork/providers/grok_build.py, tests/fork/test_provider_hardening.py · deps: T1.8 · ETA 45m · attempts 0
+- [x] T1.12 Gate fix: CLI provider hardening · slice C · owns: tradingagents/fork/providers/claude_args.py, tradingagents/fork/providers/grok_build.py, tests/fork/test_provider_hardening.py · deps: T1.8 · ETA 45m · attempts 0
   - Accept: in claude_args, only `FileNotFoundError` maps to `ProviderAuthError("not_installed")`. Any other `OSError` (E2BIG, PermissionError) → `ProviderError("spawn_failed")`, which does not trigger fallback. Tests cover both.
   - Accept: `max_retries` is removed from the claude_args passthrough (fork always uses 0). A test asserts an extra `max_retries` kwarg is ignored or rejected.
   - Accept: grok's `scrub_env` drops every `XAI_*` var, not just `XAI_API_KEY`. A test covers it.
