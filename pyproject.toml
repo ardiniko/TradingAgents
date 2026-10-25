@@ -62,7 +62,7 @@ include = ["tradingagents*", "cli*"]
 
 [tool.setuptools.package-data]
 cli = ["static/*"]
-tradingagents = ["assets/*.svg"]
+tradingagents = ["assets/*.svg", "fork/store/migrations/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

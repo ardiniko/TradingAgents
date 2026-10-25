@@ -82,13 +82,17 @@ Base: TauricResearch/TradingAgents v0.7.0 (Python ≥3.11, LangChain + LangGraph
 | `pyproject.toml`, `.env.example`, `.gitignore` | dev dependency group, fork deps, commented API keys, factory ignores | kickoff, T0.2, T2.x, T4.1 |
 
 ## Data schema (SQLite `decisions.db`, created by T3.1; migrations are numbered SQL files under `tradingagents/fork/store/migrations/`)
-- `runs(id, kind[analysis|scan|daily], started_at, finished_at, status[ok|degraded|failed|cancelled], trigger[cli|timer|dashboard], fork_version, upstream_version, error)`
-- `decisions(id, run_id, ticker, asset_class, trade_date, decided_at, rating, thesis, report_path, inputs_hash, degraded_flags JSON)`. Append-only.
-- `role_calls(id, run_id, ticker, role, provider, model, effort, calls, input_tokens, output_tokens, wall_ms, fallback_from)`
-- `x_payloads(id, run_id, ticker, fetched_at, query, payload JSON)`
-- `scans(id, run_id, created_at, items JSON, sources JSON, degraded)`
-- `settlements(decision_id, horizon_days, settled_at, ret, bench_ret, excess, hit)`. Separate table; decisions are never updated.
-- `jobs(id, kind, params JSON, status[queued|running|done|failed|cancelled], created_at, started_at, finished_at, run_id, log_path)`
+Authoritative definition: `tradingagents/fork/store/migrations/0001_init.sql`. API: `from tradingagents.fork import store`; every function takes `conn` first.
+- Connection settings: WAL, `foreign_keys=ON`, busy_timeout 10 s, autocommit. Multi-statement writes use `store.transaction()` (BEGIN IMMEDIATE). CHECK constraints guard enums and `json_valid()` guards JSON columns.
+- `runs(id, kind[analysis|scan|daily|settle], started_at, finished_at, status[running|ok|degraded|failed|cancelled], trigger[cli|timer|dashboard|scan], fork_version, upstream_version, error_category, notes JSON)`
+- `decisions(id, run_id, ticker, asset_class, trade_date, decided_at, rating, thesis, report_path, inputs_hash, degraded_flags JSON, shadow, role_map JSON)`: **append-only** (triggers block UPDATE/DELETE).
+- `role_calls(id, run_id, decision_id, ticker, role, provider, model, effort, calls, failures, input_tokens, output_tokens, wall_ms, fallback_from)`: one row per (role, provider), so fallbacks stay visible.
+- `x_payloads(id, run_id, ticker, trade_date, fetched_at, status, reason, cashtag, payload JSON, usage JSON)` · `retail_payloads(id, run_id, ticker, trade_date, fetched_at, payload JSON)`
+- `scans(id, run_id, created_at, top_n, degraded, degraded_reasons JSON, sources JSON, items JSON, usage JSON, md_path, json_path)`
+- `health_snapshots(id, taken_at, ok, payload JSON)` · `digests(id, run_id, day, md_path, html_path, created_at)`
+- `settlements(id, decision_id, horizon_days, settled_at, close_at_decision, close_at_horizon, ret, bench_ticker, bench_ret, excess, hit, UNIQUE(decision_id, horizon_days))`: **append-only**.
+- `jobs(id, kind, params JSON, status[queued|running|done|failed|cancelled], created_at, started_at, finished_at, run_id, pid, log_path, error_category)`: `claim_next_job` is atomic, and a terminal status can't be left.
+- `error_category` and the x_payload `reason` must match `^[a-z0-9_]{1,40}$` (MISTAKES #19). Text is stored as-is; escaping is the renderer's job.
 
 ## APIs (dashboard, all 127.0.0.1, no auth, HTML via HTMX unless noted)
 | Endpoint | Method | Request → Response |
