@@ -46,6 +46,7 @@ SECURITY_HEADERS = {
 NAV = (
     ("home", "Overview", "/"),
     ("runs", "Runs", "/runs"),
+    ("reports", "Reports", "/reports"),
     ("scans", "Scans", "/scans"),
     ("usage", "Usage", "/usage"),
     ("jobs", "Jobs", "/jobs"),

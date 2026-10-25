@@ -315,7 +315,7 @@ def _page_context(*, found: dict[str, str], folder: SavedReport | None, results_
             rel = f"reports/{folder.name}/{filename}"
             links[key] = _file_url(rel) if safe_results_file(results_dir, rel) else None
         original = links if any(links.values()) else None
-    return {"active": "", "toc": toc, "sections": sections, "original": original, "folder": folder, **extra}
+    return {"active": "reports", "toc": toc, "sections": sections, "original": original, "folder": folder, **extra}
 
 
 def _dir_sections(report: SavedReport, results: Path) -> dict[str, str]:
@@ -348,7 +348,7 @@ def reports_list(request: Request, conn: Conn, page: str = "1") -> HTMLResponse:
             "decision_id": decision.id if decision else None,
             "rating": decision.rating if decision else None,
         })
-    return render(request, "reports.html", active="", page_title="Reports", rows=rows, total=len(everything),
+    return render(request, "reports.html", active="reports", page_title="Reports", rows=rows, total=len(everything),
                   page=number, pages=pages)
 
 
