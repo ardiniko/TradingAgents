@@ -14,7 +14,7 @@ from tradingagents.dataflows.config import run_config, run_config_context, set_c
 from tradingagents.dataflows.date_window import get_current_date, is_historical
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.default_config import DEFAULT_CONFIG
-from tradingagents.fork import usage as fork_usage
+from tradingagents.fork import asset_class, usage as fork_usage
 from tradingagents.fork.roles import llm_for, role_map_signature
 from tradingagents.llm_clients import create_tier_client, tier_provider
 from tradingagents.memory import TradingMemoryLog, settlement
@@ -69,7 +69,7 @@ class TradingAgentsGraph:
             callbacks: Optional list of callback handlers (e.g., for tracking LLM/tool stats)
         """
         self.debug = debug
-        self.config = config or DEFAULT_CONFIG
+        self.config = asset_class.with_crypto_benchmark(config or DEFAULT_CONFIG)   # fork: crypto -> BTC-USD
         self.callbacks = callbacks or []
 
         set_config(self.config)
@@ -207,6 +207,7 @@ class TradingAgentsGraph:
         graph, making the flag a no-op.
         """
         self._resuming = False
+        asset_class.prepare_graph(self, company_name)   # fork: analysts per asset class
         if not self.config.get("checkpoint_enabled"):
             return None
         signature = self._run_signature(asset_type, portfolio)
