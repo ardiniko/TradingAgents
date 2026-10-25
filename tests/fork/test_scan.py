@@ -267,11 +267,14 @@ def test_analyze_top_reads_the_watchlist_file_and_survives_a_failing_run(ape, gr
 def test_analysis_subprocess_passes_every_option_and_closes_stdin(monkeypatch):
     seen = {}
 
-    def fake_run(argv, **kw):
-        seen.update(argv=argv, kw=kw)
-        return subprocess.CompletedProcess(argv, 0, "", "")
+    class FakePopen:
+        def __init__(self, argv, **kw):
+            seen.update(argv=argv, kw=kw)
 
-    monkeypatch.setattr(scan.subprocess, "run", fake_run)
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(scan.subprocess, "Popen", FakePopen)
     out = scan.run_analysis_subprocess("GME", "2026-10-25", "market,news")
     argv = seen["argv"]
     assert argv[:3] == [sys.executable, "-m", "cli.main"]
