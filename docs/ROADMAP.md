@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 64% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 66% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -146,7 +146,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: `classify()` → `us_equity|us_etf|crypto|non_us_equity`, from the Yahoo quoteType/suffix (fixture-tested) and cached.
   - Accept: crypto gets analysts [market, sentiment, news]; the others get all four. A config override is possible.
   - Accept: an offline E2E for BTC-USD runs without the fundamentals analyst and benchmarks against BTC-USD.
-- [~] T2.5 `tradingagents scan` + run lock · slice D · owns: tradingagents/fork/scan.py, tradingagents/fork/lock.py, tradingagents/fork/cli.py, tests/fork/test_scan.py, tests/fork/test_lock.py · deps: T2.1, T2.2 · ETA 1h30 · attempts 0
+- [x] T2.5 `tradingagents scan` + run lock · slice D · owns: tradingagents/fork/scan.py, tradingagents/fork/lock.py, tradingagents/fork/cli.py, tests/fork/test_scan.py, tests/fork/test_lock.py · deps: T2.1, T2.2 · ETA 1h30 · attempts 0
   - Accept: the scan merges ApeWisdom top (stocks + crypto) and StockTwits trending, plus one Grok X-buzz call (trending cashtags + narratives, JSON schema) when available. It ranks by normalised mention delta and writes JSON + markdown to `<fork home>/scans/`. `--top N` defaults to 15.
   - Accept: with Grok down, a scan is still produced with `degraded: true`.
   - Accept: `--analyze-top K` runs analyses sequentially for the top K symbols not in the watchlist.
@@ -159,6 +159,11 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: usage (tokens, wall ms) is captured on every X fetch, including rejected or unavailable runs, and exposed on the result for T3.2 accounting.
   - Accept: the `-m integration` test `tests/integration/test_x_live.py` (a) makes one live X fetch for NVDA and asserts `status ok` with ≥1 completed `x_*` tool call, which verifies the T2.1 `tools_unverified()` fix live; (b) asserts the stream shows no non-`x_*` tool call. Run once (≤2 live calls including one retry on an xAI 5xx "capacity" error, MISTAKES #18) and record wall ms/tokens/outcome in `docs/probes/2026-10-25-xfetch-verified.md`, with no post text.
   - Accept: xAI capacity errors (HTTP 5xx in grok logs or stream) map to `unavailable: provider_capacity`, not timeout, when detectable from the stream or stderr. Unit test with a fixture.
+- [~] T2.8 Scan/X consolidation + unknown asset class · slice A · owns: tradingagents/fork/scan.py, tradingagents/fork/lock.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/asset_class.py, tests/fork/test_scan_consolidation.py · deps: T2.5, T2.7 · ETA 45m · attempts 0
+  - Accept: scan.py's private `completed_tools()` workaround is removed. The scan uses x_grok's fixed `parse_stream` (rawOutput.name authoritative, T2.7) through one shared public function, so there is a single implementation of "which tools ran". Existing scan + X tests stay green, including the live-shape fixture (`toolName: "X search:"`).
+  - Accept: `lock.fork_home()` and `x_grok.fork_home()` become one shared helper (e.g. `tradingagents/fork/paths.py`, owned here). The scan no longer imports private `apewisdom._page`/`_Failure`; apewisdom exposes public equivalents and keeps aliases.
+  - Accept: `asset_class.classify()` returns `unknown` for a symbol the lookup can't resolve and that isn't a known crypto base (e.g. X-only tickers like ZEC, HYPE). `scan --analyze-top` skips `unknown` symbols with a logged note. Tests cover it.
+  - Accept: the X-buzz call records usage/wall_ms the same way the X fetch does (≈207 s, ≈153k tokens measured live, DECISIONS #44).
 
 ## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: todo
 Milestone: the weekday timer runs the scan + watchlist, records every decision, and writes a digest. Lean profile measured.
