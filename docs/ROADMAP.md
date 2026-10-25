@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 79% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 84% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -255,15 +255,15 @@ Design rules for every T4.x: a dense dark terminal look, using the builder's fro
 ## Phase 5 — Forward scoring, A/B & upstream sync · branch phase/5-scoring · ETA 5h · status: active (stacked on phase/4-dashboard)
 Milestone: decisions are scored honestly forward, providers are compared on the final call, and upstream releases can be pulled in safely.
 Gate: full + e2e green · tester screenshots of the accuracy page · advisor sign-off → tag v0.6.0
-- [~] T5.1 Settlement engine + `tradingagents settle` · slice A · owns: tradingagents/fork/scoring.py, tradingagents/fork/cli.py, tradingagents/fork/daily.py, tests/fork/test_scoring.py · deps: T3.5 · ETA 1h30 · attempts 0
+- [x] T5.1 Settlement engine + `tradingagents settle` · slice A · owns: tradingagents/fork/scoring.py, tradingagents/fork/cli.py, tradingagents/fork/daily.py, tests/fork/test_scoring.py · deps: T3.5 · ETA 1h30 · attempts 0
   - Accept: settles decisions older than h ∈ {1,5,20} trading days (exchange calendar; calendar days for crypto). Each settlement records ret, bench_ret (SPY / regional index / BTC-USD), excess and hit:
     - Buy/Overweight → hit if excess > 0;
     - Sell/Underweight → hit if excess < 0;
     - Hold → hit if |excess| < 1%.
   - Accept: settlement is idempotent and uses only prices dated ≤ the settle date (fixture tests). Daily runs `settle` first.
-- [ ] T5.2 Accuracy page · slice B · owns: tradingagents/fork/dashboard/routes/accuracy.py, tradingagents/fork/dashboard/templates/accuracy.html, tests/fork/test_dash_accuracy.py, tests/e2e/web/test_accuracy.py · deps: T5.1, T4.1 · ETA 1h · attempts 0
+- [~] T5.2 Accuracy page · slice B · owns: tradingagents/fork/dashboard/routes/accuracy.py, tradingagents/fork/dashboard/templates/accuracy.html, tests/fork/test_dash_accuracy.py, tests/e2e/web/test_accuracy.py · deps: T5.1, T4.1 · ETA 1h · attempts 0
   - Accept: shows hit-rate + mean excess by PM provider, asset class and horizon, with n. Groups with n<20 are labelled "not significant". Any historical backtest is labelled "contaminated: model knows the future".
-- [ ] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
+- [~] T5.3 Shadow A/B for the final call · slice C · owns: tradingagents/fork/shadow.py, tradingagents/fork/store/migrations/0002_shadow.sql, tests/fork/test_shadow.py · deps: T3.2 · ETA 1h30 · attempts 0
   - Accept: config `shadow.portfolio_manager = "chatgpt:deep"` (off by default) re-runs only the PM step on the alternate provider with identical inputs. It records a decision with `shadow=1` that is never shown as the main call; the accuracy page compares them.
 - [x] T5.4 Upstream sync script · slice D · owns: scripts/sync-upstream.sh, tests/fork/test_sync_upstream.py · deps: — · ETA 45m · attempts 0
   - Accept: the script:

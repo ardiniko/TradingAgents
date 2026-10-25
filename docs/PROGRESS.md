@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T5.1 merged on phase/5-scoring: fork/scoring.py (horizons 1/5/20 via XNYS sessions; calendar days for crypto; weekdays for non-US), upstream resolve_benchmark + get_closes reused, only bars ≤ the horizon date, settled only when the horizon date < as_of, hit rules per DECISIONS #18, idempotent. `tradingagents settle` + daily runs settle first (failure → degraded only). phase/5: 2239 passed, e2e 56, ruff clean → v0.2.18.
 - 2026-10-25 T5.4 merged on phase/5-scoring (integration worktree integ-p5): scripts/sync-upstream.sh (no-tags fetch, sync branch, seam vs unexpected conflict classification, never pushes); 12 tests. RUNBOOK updated → v0.2.17.
 - 2026-10-25 phase/4 synced with phase/3 (incl. T2.10); Reports nav added; report-page active-key fix. phase/4: 2195 passed, e2e 56, ruff clean. Live daily (pinned worktree .claude/worktrees/daily-run @6a67dc4) is running on the owner watchlist (--force, 2026-10-23, --analyze-top 1). Opened phase/5-scoring from phase/4; wave T4.5 + T4.6 (phase/4) + T5.1 + T5.4 (phase/5). Added T4.8 polish (incl. e2e screenshots opt-in).
 - 2026-10-25 T2.10 merged into phase/3-daily: grok isolation works (inspect: rules 49→0, plugins 2→0, hooks 1→0; live X ok), DECISIONS #47; open risk: token refresh in isolation → follow-up. Verified: 1993 passed, e2e 19, ruff clean → v0.2.16.

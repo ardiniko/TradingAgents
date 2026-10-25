@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T5.1 Settlement engine + tradingagents settle (v0.2.18, on phase/5-scoring)
 - T5.4 Upstream sync script (v0.2.17, on phase/5-scoring)
 - T2.10 Gate-2 fix: Grok isolation (temp HOME with auth symlink), strict tool-call check, inode-keyed version cache, retail quoting, process-group kill (v0.2.16)
 - T4.2 Runs/run detail/ticker history · T4.3 Report viewer · T4.4 Scans + health pages · T4.7 Usage + quota page (on phase/4-dashboard)
