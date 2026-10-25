@@ -1,0 +1,45 @@
+{#- Macros shared by the Jobs list and the job detail page. Import with:
+    {% import "_jobs_macros.html" as jm %}
+    Log text is untrusted: it is only ever printed through autoescape, never marked safe. -#}
+{% import "_components.html" as c %}
+
+{#- Status badge; a running job gets a live dot. -#}
+{% macro status(job) -%}
+<span class="badge tone-{{ job.tone }} jb-status jb-status-{{ job.status }}" data-status="{{ job.status }}">{% if job.status == "running" %}<span class="jb-dot" aria-hidden="true"></span>{% endif %}{{ job.status }}</span>
+{%- endmacro %}
+
+{#- Cancel button (a plain form POST; works without script). `next` = "detail" returns to the job page. -#}
+{% macro cancel(job, next="") -%}
+<form class="jb-inline" method="post" action="/jobs/{{ job.id }}/cancel">
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <button class="btn jb-cancel" type="submit" aria-label="Cancel job {{ job.id }}">{{ "Stop" if job.status == "running" else "Cancel" }}</button>
+</form>
+{%- endmacro %}
+
+{#- The output card. `t` comes from tail_view(); `poll_self` makes the card re-fetch itself every 2 s
+    until the job is finished (the list page polls its whole panel instead). -#}
+{% macro log_card(t, poll_self=false) -%}
+<section class="card jb-log-card tone-{{ t.job.tone if t.job else 'mute' }}" id="job-tail" aria-label="Job output"
+  {%- if poll_self and t.poll %} hx-get="/jobs/{{ t.job.id }}/tail" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}
+  data-polling="{{ 'yes' if (poll_self and t.poll) else 'no' }}">
+  <header class="card-head">
+    <h2 class="card-title">Output</h2>
+    <span class="card-meta">
+      {% if t.job %}<a href="/jobs/{{ t.job.id }}">job #{{ t.job.id }}</a> {{ status(t.job) }}{% else %}no jobs yet{% endif %}
+    </span>
+  </header>
+  <div class="jb-log" role="log" aria-label="Last lines of the job log" tabindex="0">
+    {% if t.job and t.job.status == "running" %}<span class="loading-bar jb-bar" aria-hidden="true"></span>{% endif %}
+    {% if t.lines %}
+    <pre class="jb-pre num">{{ t.lines | join("\n") }}</pre>
+    {% elif t.job and t.job.status == "queued" %}
+    <p class="jb-quiet">Not started yet. Output appears here when the job runs.</p>
+    {% elif t.job %}
+    <p class="jb-quiet">This job wrote no output.</p>
+    {% else %}
+    <p class="jb-quiet">Add a job and its output streams here.</p>
+    {% endif %}
+  </div>
+  {% if t.truncated %}<p class="jb-trunc dim">Showing the last {{ t.lines | length }} lines.</p>{% endif %}
+</section>
+{%- endmacro %}
