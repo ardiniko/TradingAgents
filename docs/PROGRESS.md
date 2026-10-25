@@ -2,10 +2,12 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 2 (sentiment) on `phase/2-sentiment` · Next: T2.8 (consolidation), then the Phase 2 gate · Blockers: none. Factory check may falsely skip (MISTAKES #24): verify directly.
+- Phase: 2 gate running in parallel with Phase 3 (stacked on phase/3-daily from phase/2-sentiment) · Next: T3.1 + T3.4 + T3.3 · Blockers: none. Factory check may falsely skip (MISTAKES #24): verify directly.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 06:55 Owner leaves for the night (back 12:00): overnight mandate + answers recorded (DECISIONS #45). Starter watchlist written; sleep inhibitor held to ≈12:05; timer enable authorised; dashboard = dark terminal; T4.6 + T4.7 added.
+- 2026-10-25 T2.8 merged: single completed_tool_names() for X fetch + scan, fork/paths.py, public apewisdom API, asset_class 'unknown' (scan --analyze-top skips it). The builder also adjusted test_asset_class.py to the new spec. Verified directly: 1849 passed, e2e 16, ruff clean → v0.2.8. Phase 2 tasks all done.
 - 2026-10-25 T2.5 merged: `tradingagents scan` (ApeWisdom + Grok X-buzz; StockTwits trending is Cloudflare-blocked), fcntl run lock (non-inheritable fd), --analyze-top K via a CLI subprocess with every option explicit, scans/*.json|md. A live degraded scan was produced. The builder independently hit the toolName-label bug (fixed in T2.7); scan.py carries its own workaround, consolidated in T2.8. Verified directly: 1830 passed, e2e 16, ruff clean → v0.2.7. Added T2.8 (consolidation + unknown asset class).
 - 2026-10-25 T2.7 merged: public grok_build helpers, usage + wall_ms on every X fetch, provider_capacity mapping. Real bug fixed: the stream's toolName is the display label 'X search:', so the real name comes from rawOutput.name; every healthy fetch had been rejected as tools_unverified. The builder's live budget was spent before verifying. Main ran the live test once after merge: status ok, 7 x_* calls, no foreign tools, 119 s, 43k tokens (docs/probes/2026-10-25-xfetch-verified.md L3). Verified directly: 1797 passed, e2e 16, ruff clean → v0.2.6.
 - 2026-10-25 T2.3 merged: fork/sentiment/collect.py (collect_social, for_node, SocialContext); sentiment_analyst hook +7 lines. The builder also added an optional AgentState.degraded and passes degraded through the social subgraph output_schema in setup.py: needed, minimal, accepted and added to the ARCHITECTURE seams. config fork.cashtags documented. Verified directly: 1778 passed, e2e 16, ruff clean → v0.2.5.

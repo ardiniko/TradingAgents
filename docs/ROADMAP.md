@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 66% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 58% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -159,7 +159,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: usage (tokens, wall ms) is captured on every X fetch, including rejected or unavailable runs, and exposed on the result for T3.2 accounting.
   - Accept: the `-m integration` test `tests/integration/test_x_live.py` (a) makes one live X fetch for NVDA and asserts `status ok` with ≥1 completed `x_*` tool call, which verifies the T2.1 `tools_unverified()` fix live; (b) asserts the stream shows no non-`x_*` tool call. Run once (≤2 live calls including one retry on an xAI 5xx "capacity" error, MISTAKES #18) and record wall ms/tokens/outcome in `docs/probes/2026-10-25-xfetch-verified.md`, with no post text.
   - Accept: xAI capacity errors (HTTP 5xx in grok logs or stream) map to `unavailable: provider_capacity`, not timeout, when detectable from the stream or stderr. Unit test with a fixture.
-- [~] T2.8 Scan/X consolidation + unknown asset class · slice A · owns: tradingagents/fork/scan.py, tradingagents/fork/lock.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/asset_class.py, tests/fork/test_scan_consolidation.py · deps: T2.5, T2.7 · ETA 45m · attempts 0
+- [x] T2.8 Scan/X consolidation + unknown asset class · slice A · owns: tradingagents/fork/scan.py, tradingagents/fork/lock.py, tradingagents/fork/sentiment/x_grok.py, tradingagents/fork/sentiment/apewisdom.py, tradingagents/fork/asset_class.py, tests/fork/test_scan_consolidation.py · deps: T2.5, T2.7 · ETA 45m · attempts 0
   - Accept: scan.py's private `completed_tools()` workaround is removed. The scan uses x_grok's fixed `parse_stream` (rawOutput.name authoritative, T2.7) through one shared public function, so there is a single implementation of "which tools ran". Existing scan + X tests stay green, including the live-shape fixture (`toolName: "X search:"`).
   - Accept: `lock.fork_home()` and `x_grok.fork_home()` become one shared helper (e.g. `tradingagents/fork/paths.py`, owned here). The scan no longer imports private `apewisdom._page`/`_Failure`; apewisdom exposes public equivalents and keeps aliases.
   - Accept: `asset_class.classify()` returns `unknown` for a symbol the lookup can't resolve and that isn't a known crypto base (e.g. X-only tickers like ZEC, HYPE). `scan --analyze-top` skips `unknown` symbols with a logged note. Tests cover it.
@@ -189,13 +189,25 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
 - [ ] T3.6 Quota-lean profile + measured budget · slice D · owns: tradingagents/fork/profiles.py, tests/fork/test_profiles.py, docs/probes/** · deps: T1.7, T3.2 · ETA 1h · attempts 0
   - Accept: the `lean` profile is the default for daily: debate rounds 1, risk rounds 1, max tool rounds 8, and prefetched data reused within a day. `full` = upstream defaults.
   - Accept: a live lean run of 2 tickers (`-m integration`) is recorded in docs/probes. It confirms ≤10 min median per ticker and that Opus is used only for the PM.
-- [?] T3.7 Owner enables the daily timer · slice — · owns: — · deps: T3.4, T3.5 · ETA 5m (owner) · attempts 0
-  - Accept: the owner reviews one manual `tradingagents daily` digest, then runs `scripts/install-timer.sh`. `systemctl --user list-timers` then shows the next run.
+- [ ] T3.7 Enable the daily timer after a green manual daily run (owner authorised 2026-10-25, DECISIONS #45) · slice — · owns: — · deps: T3.4, T3.5 · ETA 15m · attempts 0
+  - Accept: one manual `tradingagents daily` run on the owner's starter watchlist (`~/.tradingagents/fork/watchlist.toml`: SPY, QQQ, NVDA, AAPL, MSFT, TSLA, AMZN, BTC-USD, ETH-USD) completes with a digest. Main then runs `scripts/install-timer.sh`, and `systemctl --user list-timers` shows the next run (Mon 08:00 America/New_York). Evidence goes to docs/probes/.
 
 ## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: todo
-Milestone: a localhost dashboard showing runs, decisions, reports, scans and health, and triggering jobs through a single-worker queue.
+Milestone: a localhost **dark trading-terminal** dashboard (owner choice, DECISIONS #45) showing every piece of data the fork collects: runs, decisions, reports, scans, X/retail sentiment, price charts with decision markers, per-provider usage and quota, health. It triggers jobs through a single-worker queue.
 Gate: full + e2e (CLI + web) green · tester click-through with screenshots in docs/screenshots/phase-4/ · advisor sign-off (security) → tag v0.5.0
-- [ ] T4.1 Dashboard skeleton + pytest-playwright wiring · slice A · owns: tradingagents/fork/dashboard/__init__.py, tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/base.html, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/**, tradingagents/fork/cli.py, pyproject.toml, uv.lock, tests/e2e/web/conftest.py, tests/e2e/web/test_home.py, .claude/factory.json · deps: T3.1, T3.3 · ETA 1h30 · attempts 0
+Design rules for every T4.x: a dense dark terminal look, using the builder's frontend-design skill:
+- **Colour and type:** monospace numerals, rating badges coloured by meaning (Buy/Overweight green, Hold amber, Sell/Underweight red), and `prefers-reduced-motion` respected.
+- **Assets:** every asset (htmx, chart lib, fonts) vendored with its licence; no CDN and no external requests.
+- **Responsiveness:** responsive down to 1280px and readable at 1920px.
+- **Page states:** every page has empty, loading and error states.
+- **Components:** shared components (cards, badges, tables, sparklines) live in `templates/_components.html` and `static/app.css`.
+- [ ] T4.1 Dashboard skeleton + design system + pytest-playwright wiring · slice A · owns: tradingagents/fork/dashboard/__init__.py, tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/base.html, tradingagents/fork/dashboard/templates/_components.html, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/**, tradingagents/fork/cli.py, pyproject.toml, uv.lock, tests/e2e/web/conftest.py, tests/e2e/web/test_home.py, .claude/factory.json · deps: T3.1, T3.3 · ETA 1h30 · attempts 0
+  - Accept: the home page is a terminal-style overview:
+    - a health strip: 3 subscriptions, Grok expiry, last daily run, run lock state;
+    - today's watchlist cards: symbol, latest rating badge, 1-line thesis, sparkline, degraded flag;
+    - the latest scan's top 5;
+    - recent runs.
+    - Shared components and a dark design system are in place (see Design rules).
   - Accept: `tradingagents dashboard` serves on 127.0.0.1:8765 and refuses non-loopback hosts. `/` renders the health banner + recent runs from a seeded DB.
   - Accept: pytest-playwright runs with `--browser-channel chrome` (system Chrome, headless). The server runs on a free port with a seeded tmp DB. A screenshot is saved to `docs/screenshots/phase-4/home.png`.
   - Accept: htmx is vendored with its version + licence header. A test asserts the page makes no non-localhost requests.
@@ -213,6 +225,16 @@ Gate: full + e2e (CLI + web) green · tester click-through with screenshots in d
   - Accept: a single worker runs each job as a CLI subprocess under the shared run lock. Jobs stay queued while the timer holds the lock. Progress shows via HTMX polling of the log tail.
   - Accept: cancelling a queued job → cancelled. Cancelling a running job → SIGTERM + cancelled. On restart, orphaned `running` jobs are marked failed.
   - Accept: a web E2E triggers an offline analysis (fake CLIs + fixtures) and sees it complete.
+- [ ] T4.6 Ticker deep-dive: price chart with decision markers + sentiment panels · slice F · owns: tradingagents/fork/dashboard/routes/ticker_detail.py, tradingagents/fork/dashboard/templates/ticker_detail.html, tradingagents/fork/dashboard/static/vendor/lightweight-charts*, tradingagents/fork/dashboard/static/ticker.js, tradingagents/fork/dashboard/prices.py, tests/fork/test_dash_ticker_detail.py, tests/e2e/web/test_ticker_detail.py · deps: T4.2 · ETA 1h30 · attempts 0
+  - Accept: `/tickers/{symbol}/detail` shows these panels:
+    - a candlestick chart from cached OHLCV (upstream data cache or yfinance through a server-side fetch, cached on disk, never from the browser), with markers at each decision date coloured by rating;
+    - the X sentiment panel: score gauge, volume trend, themes, notable posts as escaped text + links with `rel="noopener noreferrer"`;
+    - the retail panel: StockTwits, Reddit and ApeWisdom rank/Δ;
+    - per-role decision breakdown: research manager, trader, PM rationale excerpts;
+    - forward-score chips once T5.1 exists. Hidden gracefully until then.
+  - Accept: the chart library is vendored (TradingView lightweight-charts, Apache-2.0, licence file kept). The page works with JS off for everything except the chart, which falls back to a table. Price-fetch failure → panel error state, not a 500.
+- [ ] T4.7 Usage, quota & providers page · slice G · owns: tradingagents/fork/dashboard/routes/usage.py, tradingagents/fork/dashboard/templates/usage.html, tests/fork/test_dash_usage.py, tests/e2e/web/test_usage.py · deps: T4.1, T3.2 · ETA 1h · attempts 0
+  - Accept: `/usage` shows per day and per provider (chatgpt, claude_code, grok_build, grok X fetch/buzz): calls, tokens in/out, wall time, fallbacks, failures by category. It has a 14-day sparkline per provider and the role → provider/model map in effect (from the fork config). Data comes from role_calls + x_payloads + scans in the decision DB. Empty state when no data.
 
 ## Phase 5 — Forward scoring, A/B & upstream sync · branch phase/5-scoring · ETA 5h · status: todo
 Milestone: decisions are scored honestly forward, providers are compared on the final call, and upstream releases can be pulled in safely.
