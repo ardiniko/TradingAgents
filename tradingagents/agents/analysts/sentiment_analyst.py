@@ -31,6 +31,7 @@ from tradingagents.agents.structured import (
     invoke_structured_or_freetext,
 )
 from tradingagents.agents.tools import get_news
+from tradingagents.dataflows.config import get_config
 from tradingagents.dataflows.vendors.reddit import (
     CRYPTO_SUBREDDITS,
     DEFAULT_SUBREDDITS,
@@ -38,6 +39,7 @@ from tradingagents.dataflows.vendors.reddit import (
     subreddits_for,
 )
 from tradingagents.dataflows.vendors.stocktwits import fetch_stocktwits_messages
+from tradingagents.fork.sentiment.collect import for_node
 
 
 def _seven_days_back(trade_date: str) -> str:
@@ -85,6 +87,10 @@ def create_sentiment_analyst(llm):
             subreddits=subreddits,
         )
 
+        social = for_node(ticker, end_date, get_config())  # fork hook (T2.3): None when the fork is off
+        if social:
+            system_message += social.prompt_block
+
         prompt = ChatPromptTemplate.from_messages(
             [
                 (
@@ -119,9 +125,12 @@ def create_sentiment_analyst(llm):
             "Sentiment Analyst",
         )
 
+        if social:
+            report_text += "\n\n" + social.report_note
         return {
             "messages": [AIMessage(content=report_text)],
             "sentiment_report": report_text,
+            **(social.state if social else {}),
         }
 
     return sentiment_analyst_node
