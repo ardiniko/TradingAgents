@@ -34,12 +34,20 @@ _EXIT = re.compile(r"\(exit (-?\d+)\)")
 _NOT_FOUND = re.compile(r"needs the Claude Code CLI", re.I)
 
 
+# API-billing switches: any value (even empty) moves claude off the subscription (T1.8).
+API_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+
+
 def scrub_env(env: Mapping[str, str]) -> dict[str, str]:
-    """A copy of ``env`` without CLAUDECODE / CLAUDE_CODE_* session vars (credentials kept)."""
+    """A copy of ``env`` without session vars (CLAUDECODE / CLAUDE_CODE_*) or API-billing vars.
+
+    The OAuth token and config dir are kept. Values are never logged.
+    """
     return {
         k: v
         for k, v in env.items()
-        if k in _KEEP or not (k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_"))
+        if k not in API_VARS
+        and (k in _KEEP or not (k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_")))
     }
 
 
