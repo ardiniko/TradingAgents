@@ -45,7 +45,7 @@ def test_pid_is_null_until_spawn(conn, home, monkeypatch):
 
     def fake_supervise(self, job, proc):
         seen["after"] = store.get_job(conn, jid)
-        return "succeeded", None
+        return "done", None
 
     monkeypatch.setattr(jm, "spawn", fake_spawn)
     monkeypatch.setattr(jm.Worker, "_supervise", fake_supervise)
@@ -54,6 +54,7 @@ def test_pid_is_null_until_spawn(conn, home, monkeypatch):
     w._tick(conn)
     assert seen["row"].status == "running" and seen["row"].pid is None
     assert seen["after"].pid and seen["after"].pid != os.getpid()
+    assert store.get_job(conn, jid).status == "done"
 
 
 def test_fresh_null_pid_row_untouched_by_recovery(conn, home):
@@ -67,20 +68,59 @@ def test_old_null_pid_row_failed_without_kills(conn, home, monkeypatch):
         raise AssertionError("must not kill")
 
     monkeypatch.setattr(jm, "_kill_orphan_group", boom)
-    jid = _running_null(conn, home, jm.NULL_PID_ORPHAN_AGE + 60)
+    jid = _running_null(conn, home, jm.YOUNG_JOB_AGE + 60)
     assert jm.recover_orphans(conn, grace=0.1, home=home) == [jid]
     row = store.get_job(conn, jid)
     assert row.status == "failed" and row.error_category == "orphaned"
 
 
-def test_pid_row_still_recovered_and_group_killed(conn, home):
-    victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)  # tradingagents"],
-                              start_new_session=True)
+def _victim():
+    return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)  # tradingagents"],
+                            start_new_session=True)
+
+
+def _running_with_pid(conn, home, kind, pid, age_s):
+    jid = jm.enqueue(conn, kind, {}, home)
+    store.update_job(conn, jid, status="running", pid=pid)
+    conn.execute("UPDATE jobs SET started_at = ? WHERE id = ?", (_iso(age_s), jid))
+    conn.commit()
+    return jid
+
+
+def test_old_pid_row_recovered_and_group_killed(conn, home):
+    victim = _victim()
     try:
-        jid = jm.enqueue(conn, "scan", {}, home)
-        store.update_job(conn, jid, status="running", pid=victim.pid)
+        jid = _running_with_pid(conn, home, "scan", victim.pid, jm.YOUNG_JOB_AGE + 60)
         assert jm.recover_orphans(conn, grace=0.2, home=home) == [jid]
         victim.wait(timeout=5)
+        row = store.get_job(conn, jid)
+        assert row.status == "failed" and row.error_category == "orphaned"
+    finally:
+        victim.kill()
+        victim.wait()
+
+
+@pytest.mark.parametrize("kind", ["scan", "daily"])
+def test_young_scan_daily_row_with_pid_spared(conn, home, kind):
+    """The spawn->lock gap: the child holds no run lock yet, so recovery must not kill it."""
+    victim = _victim()
+    try:
+        jid = _running_with_pid(conn, home, kind, victim.pid, 5)
+        assert jm.recover_orphans(conn, grace=0.2, home=home) == []
+        assert victim.poll() is None
+        assert store.get_job(conn, jid).status == "running"
+    finally:
+        victim.kill()
+        victim.wait()
+
+
+def test_young_analysis_row_with_pid_not_spared(conn, home):
+    victim = _victim()
+    try:
+        jid = _running_with_pid(conn, home, "analysis", victim.pid, 5)
+        assert jm.recover_orphans(conn, grace=0.2, home=home) == [jid]
+        victim.wait(timeout=5)
+        assert store.get_job(conn, jid).status == "failed"
     finally:
         victim.kill()
         victim.wait()
