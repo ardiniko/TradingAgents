@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 100% of planned phases · ETA: ~36h agent time (≈5 overnight runs) · Current phase: follow-ups (Phases 0–5 released v0.1.0–v0.6.0)
+Overall: 100% of planned phases · ETA: ~36h agent time (≈5 overnight runs) · Current phase: none active (Phases 0–6 released v0.1.0–v0.7.0; only owner items T6.1–T6.3 and the "Later" nice-to-haves remain)
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -292,7 +292,7 @@ Gate: full + e2e green · tester screenshots of the accuracy page · advisor sig
 - [x] T4.13 Orphan recovery only under the run lock (skip when held) · slice D · owns: fork/jobs.py, tests · deps: T4.10 · attempts 0
 - [x] T5.8 Gate-5 round-2 fix: crypto entry = bar of decided_at's UTC date; non-US entry close searched forward; docstring; drop horizon_date · slice A · owns: fork/scoring.py, tests · deps: T5.6 · attempts 0
 
-## Follow-ups (post v0.6.0, non-blocking; DECISIONS #56)
+## Phase 6 — Follow-ups (post v0.6.0; DECISIONS #56–#58) · status: done (v0.7.0)
 - [x] T5.9 Non-US benchmark entry close searched forward (`_close_on_or_after(ref, c0[0])` for b0: from the own entry bar, so both legs cover the same window), plus missing-index-bar and slipped-own-bar tests (v0.6.1) · slice A · owns: tradingagents/fork/scoring.py, tests/fork/test_t59_bench_entry.py · deps: T5.8 · ETA 20m · attempts 0
   - Accept: a non-US decision whose benchmark index has no bar on the entry date uses the first index close on or after the entry date (≤5 days), never one before decided_at.
 - [x] T4.14 (v0.6.2) Claim jobs with pid=None and set the pid only after spawn, so a second dashboard's orphan recovery can't hit the first dashboard's own process group in the lock hand-off window · slice B · owns: tradingagents/fork/jobs.py, tests/fork/test_t414_claim_pid.py · deps: T4.13 · ETA 20m · attempts 0
@@ -306,6 +306,6 @@ Gate: full + e2e green · tester screenshots of the accuracy page · advisor sig
 - [x] T4.17 (v0.6.5) Gate must-fix 2 (DECISIONS #57): the home-price fragment backs off 15 min per symbol after a failed fetch (serves `allow_fetch=False` meanwhile), so a bad symbol or a Yahoo rate limit can't trigger a refetch on every Overview view; the `#no-price-cache` copy no longer says prices wait for a chart view · slice F · owns: tradingagents/fork/dashboard/routes/home_prices.py, tradingagents/fork/dashboard/templates/home.html, tests/fork/test_t415_home_prices.py · deps: T4.15 · ETA 15m · attempts 0
   - Accept: with the fetch patched to fail, two fragment GETs make exactly one fetch call; after the backoff expires (patched clock) it fetches again.
 - [ ] Later (nice-to-haves, DECISIONS #57): idle-tick `recover_orphans` every 5 min; `prices.ohlcv` never narrows a cache entry (widen `first` to the entry's start); cap non-US benchmark window offsets at 2 days (`bench_window_mismatch`); `_is_our_group_leader` checks /proc starttime after the job's started_at.
-- [?] T6.1 Owner: approve rolling the production timer from the v0.4.0 release clone to v0.6.0 (adds settle). Preconditions: settlements = 0, a `sqlite3 .backup` right before, steps in RUNBOOK. Not urgent: nothing is due before 2026-10-27 00:00Z.
+- [?] T6.1 Owner: approve rolling the production timer from the v0.4.0 release clone to v0.7.0 (adds settle, dashboard and follow-up fixes). Preconditions: settlements = 0, a `sqlite3 .backup` right before, steps in RUNBOOK. Not urgent: nothing is due before 2026-10-27 00:00Z.
 - [?] T6.2 Owner: decide whether to keep or remove the stray run #2 / decision 11 (a builder's manual live smoke, 2026-10-25). Deleting data needs owner sign-off.
 - [?] T6.3 Owner: `/approve` develop → main.
