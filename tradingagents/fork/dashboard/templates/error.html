@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% import "_components.html" as c %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="error-page">
+  <p class="error-code num">{{ code }}</p>
+  <h1 class="error-title">{{ title }}</h1>
+  <p class="error-detail">{{ detail }}</p>
+  <p><a class="btn" href="/">Back to overview</a></p>
+</div>
+{% endblock %}
