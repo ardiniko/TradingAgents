@@ -67,7 +67,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: `tradingagents doctor` prints, for each subscription:
     - the CLI path + version;
     - logged in yes/no (claude: `claude auth status`; grok: `grok models` header; chatgpt: token file present + refresh possible);
-    - the Grok token expiry, read from the auth file's expiry field only.
+    - the estimated Grok expiry = `~/.grok/auth.json` mtime + 7 days, using `os.stat` only. The file is never opened (MISTAKES #4).
   - Accept: `doctor` exits 0 when all are OK, else 1. A test asserts the output contains no token-like strings.
   - Accept: `--json` gives machine output for the dashboard. `--live` makes one cheap call per provider.
 - [ ] T1.6 Fallback chain + per-role usage accounting · slice E · owns: tradingagents/fork/fallback.py, tradingagents/fork/usage.py, tests/fork/test_fallback.py, tests/fork/test_usage.py, tests/e2e/test_role_map_e2e.py · deps: T1.2 · ETA 1h15 · attempts 0
