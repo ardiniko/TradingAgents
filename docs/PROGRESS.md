@@ -3,12 +3,13 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
 
 ## Now
 - Released: v0.1.0 (P0), v0.2.0 (P1), v0.3.0 (P2), v0.4.0 (P3). Integration line: `phase/5-scoring` (worktree `.claude/worktrees/integ-p5`); docs are edited there.
-- Phase 4 (dashboard): advisor FAIL (DECISIONS #53) → T4.10 + T4.11 running. Phase 5 (scoring): advisor **FAIL** (DECISIONS #52) → T5.6 (honest settlement timing) + T5.7 (accuracy attribution/pairing, shadow isolation, recorder order) running, then a scoped re-gate and real-data evidence (#7).
+- Phase 4 (dashboard): gate PASS (DECISIONS #55); tag v0.5.0 together with v0.6.0. Phase 5 (scoring): advisor **FAIL** (DECISIONS #52) → T5.6 (honest settlement timing) + T5.7 (accuracy attribution/pairing, shadow isolation, recorder order) running, then a scoped re-gate and real-data evidence (#7).
 - Timer: live on the release clone `~/.tradingagents/release/v0.4.0` (no `settle` code). **Do not roll it forward to any tag containing settle until the Phase 5 re-gate passes.** Next run: Mon 2026-10-26 12:00 GMT.
 - Owner items: decide whether to keep the stray run #2 / decision 11 (a builder's manual live smoke, DECISIONS #51 era); optional `loginctl enable-linger x`; workspace trust for `factory overnight`; `/approve` for main.
 - Factory check may falsely skip (MISTAKES #24): verify directly with uv.
 
 ## Log (latest first)
+- 2026-10-25 Phase 4 gate PASS (round 2, DECISIONS #55). Waiting on T5.8 → Phase 5 scoped re-check → release v0.5.0 + v0.6.0 → develop.
 - 2026-10-25 10:05 Phase 5 round 2: PASS WITH FIXES (DECISIONS #54) → T5.8 (crypto entry bar, non-US forward entry close). The timer roll-forward to a settle-capable tag needs owner sign-off. Phase 4 round 2 evidence on a DB copy committed (19 pages 200, 0 CSP, jobs disabled → 503, security checks pass); Phase 4 scoped re-gate running.
 - 2026-10-25 09:55 T4.10, T5.7, T4.12 merged + main fix (runs list counts shadow=0 only). Integration line bf4b191: 2624 passed / 1 skipped, e2e 90, ruff clean, tree clean. Phase 5 round-2 evidence on a DB copy: 0 due (previously 2 hindsight rows), future as_of → exit 2. Phase 5 re-gate + Phase 4 real-data recheck (DB copy) running → v0.4.3.
 - 2026-10-25 09:36 T5.6 merged (+ main: settle CLI exits 2 on a future --as-of, verified) and T4.11 merged. Hold band 1d/5d/20d: equities 1.00/2.24/4.47%, crypto 3.00/6.71/13.42%. Integration line: 2572 passed, e2e 82, ruff clean, tree clean → v0.4.2. Waiting: T4.10, T5.7.
