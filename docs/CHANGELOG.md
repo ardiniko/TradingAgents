@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T1.9 Fork usage on the CLI path (stream_run) (v0.1.8)
 - T1.6 Fallback chain + per-role usage accounting (v0.1.7)
 - T1.8 Subscription-only env guard for the CLI providers (v0.1.6)
 - T1.5 Fork CLI group + tradingagents doctor (v0.1.5)
