@@ -105,6 +105,9 @@ def settle(
     conn = store.connect()
     try:
         typer.echo(scoring.settle(conn, as_of=day, horizons=hs, dry_run=dry_run).render())
+    except scoring.FutureAsOfError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from None
     finally:
         conn.close()
 
