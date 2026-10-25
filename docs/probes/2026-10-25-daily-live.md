@@ -39,3 +39,8 @@ Command: `systemd-run --user --wait --pipe -p WorkingDirectory=<repo> -p Environ
 - overall: OK.
 
 All three subscriptions resolve under the unit's minimal PATH; nothing depends on fish config, nvm, bun or npm-global.
+
+## Release clone + timer (T3.10, after Phase 3 gate v0.4.0)
+- Release clone: `git clone --branch v0.4.0 --no-tags <repo> ~/.tradingagents/release/v0.4.0` (standalone, so dev-repo worktree cleanup can't remove it). `.env` is a symlink to the dev repo's `.env`, and `uv sync --frozen` was run there. FORK_VERSION is 0.4.0.
+- Timer reinstalled from the clone: `systemctl --user cat tradingagents-daily.service` shows `WorkingDirectory=/home/x/.tradingagents/release/v0.4.0` and `ExecStart=/usr/bin/uv run --no-sync --project /home/x/.tradingagents/release/v0.4.0 tradingagents daily --trigger timer`. Next run: Mon 2026-10-26 12:00 GMT.
+- Dry-run proof under systemd: `systemd-run --user --wait --pipe -p WorkingDirectory=<release> -p Environment=PATH=… uv run --no-sync --project <release> tradingagents daily --dry-run --force --trigger timer` exited 0. It planned 9 symbols (crypto without fundamentals), lean profile, trigger timer, with env keys only.

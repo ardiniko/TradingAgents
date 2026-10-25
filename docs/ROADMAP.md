@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 95% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
+Overall: 97% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 2
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -176,7 +176,7 @@ Gate: full + e2e green · tester runs `scan` + one live analysis and checks the 
   - Accept: `retail._quote` reuses x_grok's quoting (ASCII-escaped JSON, `<`/`>` escaped), so a Reddit title can't forge `<end_of_*>` markers. Test it.
   - Accept: `run_cli` launches with `start_new_session=True`, and on timeout kills the whole process group (TERM, grace, KILL). A grandchild test covers it.
 
-## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: active (stacked on phase/2-sentiment while gate 2 runs)
+## Phase 3 — Daily copilot (unattended) · branch phase/3-daily · ETA 7h · status: done (v0.4.0)
 Milestone: the weekday timer runs the scan + watchlist, records every decision, and writes a digest. Lean profile measured.
 Gate: full + e2e green · tester runs `tradingagents daily` live once and reviews the digest · advisor sign-off → tag v0.4.0
 - [x] T3.1 Decision-log store (SQLite, append-only) · slice A · owns: tradingagents/fork/store/**, tests/fork/test_store.py · deps: T1.6 · ETA 1h30 · attempts 0
@@ -207,7 +207,7 @@ Gate: full + e2e green · tester runs `tradingagents daily` live once and review
   - Accept: a SIGTERM handler, so a cancelled run row and its child group are cleaned up; per-day idempotency (an ok/degraded run for the date → exit 0 unless --force); a daily deadline (default 3h30m) that still writes the digest; stale running runs/jobs marked failed; a bounded lock wait for timer runs (20 min); `run_group` kills the group after a normal exit too (DECISIONS #50).
 - [x] T3.9 Gate-3 fix: CLI safety, migration backup, release-worktree unit · slice B · owns: cli/main.py (seam), tradingagents/fork/store/db.py, scripts/systemd/tradingagents-daily.service, scripts/install-timer.sh, tests/fork/test_systemd_units.py, tests/fork/test_t39_cli_safety.py · deps: T3.4 · ETA 1h · attempts 0
   - Accept: Typer `pretty_exceptions_show_locals=False`; a SIGTERM handler in the analysis CLI entry; `conn.backup()` before any migration at version ≥1 (3 newest kept); ExecStart `uv run --no-sync`; the installer refuses when `.env` or `.venv` is missing (DECISIONS #50).
-- [ ] T3.10 Release worktree for the timer (main, ops) · slice — · owns: — · deps: T3.8, T3.9 · ETA 20m · attempts 0
+- [x] T3.10 Release worktree for the timer (main, ops) · slice — · owns: — · deps: T3.8, T3.9 · ETA 20m · attempts 0
   - Accept: a detached worktree at the Phase 3 release tag under `~/.tradingagents/release/` (outside the dev repo's working tree), `.env` symlinked, `uv sync --frozen` run, the timer reinstalled from it (WorkingDirectory/ExecStart point at the release worktree), and the `systemd-run` doctor proof repeated from it. RUNBOOK documents how to roll the release forward.
 
 ## Phase 4 — Local dashboard (read + trigger) · branch phase/4-dashboard · ETA 7h · status: active (stacked on phase/3-daily)
@@ -253,7 +253,7 @@ Design rules for every T4.x: a dense dark terminal look, using the builder's fro
   - Accept: the chart library is vendored (TradingView lightweight-charts, Apache-2.0, licence file kept). The page works with JS off for everything except the chart, which falls back to a table. Price-fetch failure → panel error state, not a 500.
 - [x] T4.7 Usage, quota & providers page · slice G · owns: tradingagents/fork/dashboard/routes/usage.py, tradingagents/fork/dashboard/templates/usage.html, tests/fork/test_dash_usage.py, tests/e2e/web/test_usage.py · deps: T4.1, T3.2 · ETA 1h · attempts 0
   - Accept: `/usage` shows per day and per provider (chatgpt, claude_code, grok_build, grok X fetch/buzz): calls, tokens in/out, wall time, fallbacks, failures by category. It has a 14-day sparkline per provider and the role → provider/model map in effect (from the fork config). Data comes from role_calls + x_payloads + scans in the decision DB. Empty state when no data.
-- [~] T4.8 Home + cross-page polish · slice H · owns: tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/app.css, tests/e2e/web/conftest.py, tests/fork/test_dash_app.py, tests/e2e/web/test_home.py · deps: T4.4, T4.6 · ETA 1h · attempts 0
+- [x] T4.8 Home + cross-page polish · slice H · owns: tradingagents/fork/dashboard/app.py, tradingagents/fork/dashboard/templates/home.html, tradingagents/fork/dashboard/static/app.css, tests/e2e/web/conftest.py, tests/fork/test_dash_app.py, tests/e2e/web/test_home.py · deps: T4.4, T4.6 · ETA 1h · attempts 0
   - Accept: the home banner uses `routes.health.health_banner`, so `_health_view` and the T4.4 panel logic aren't duplicated. Watchlist cards show real sparklines from T4.6's price helper (last 30 sessions, server-side SVG), and cards link to `/tickers/{s}/detail`. Home shows today's digest link when one exists.
   - Accept: e2e screenshots are written only when `UPDATE_SCREENSHOTS=1`; otherwise they go to tmp. A normal e2e run must leave the git tree clean (currently every run rewrites docs/screenshots/phase-4/*.png).
   - Accept: a nav entry or link exists for every page (Reports, Jobs, Accuracy placeholder until T5.2). A visual pass at 1280 and 1920 shows no overflow or contrast issue, using the frontend-design skill.
