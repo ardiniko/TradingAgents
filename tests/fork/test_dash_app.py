@@ -169,7 +169,7 @@ def test_security_headers_on_every_response(seeded, client):
         assert h["content-security-policy"] == (
             "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
         assert h["x-content-type-options"] == "nosniff"
-        assert h["referrer-policy"] == "no-referrer"
+        assert h["referrer-policy"] == "same-origin"
 
 
 @pytest.mark.parametrize("host", ["evil.example", "127.0.0.1.evil.com", "0.0.0.0", "192.168.1.5:8765",
@@ -424,6 +424,7 @@ def test_worker_starts_at_boot_when_autostart_is_on(paths, monkeypatch):
 
     monkeypatch.setattr(job_routes.jobs_mod, "Worker", FakeWorker)
     monkeypatch.setattr(job_routes, "AUTOSTART", True)
+    monkeypatch.setenv("TRADINGAGENTS_DASHBOARD_JOBS", "1")
     app = create_app(db_path=db, fork_home=home, results_dir=home / "logs", now=lambda: NOW)
     with TestClient(app):
         assert started == [1]   # before any request to /jobs

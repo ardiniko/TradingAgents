@@ -26,6 +26,13 @@ print("finished <script>window.__pwned = 1</script>", flush=True)
 '''
 
 
+@pytest.fixture(autouse=True)
+def _jobs_enabled(monkeypatch):
+    """Jobs are opt-in (T4.10); the worker starts lazily on the first Jobs request, after this runs."""
+    monkeypatch.setenv(jobs_mod.ENABLE_ENV, "1")
+    monkeypatch.setattr(jobs_mod, "POST_RUN_COOLDOWN", 0.0)
+
+
 @pytest.fixture
 def fake_child(tmp_path, monkeypatch):
     script = tmp_path / "fake_job.py"

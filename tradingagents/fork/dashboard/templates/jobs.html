@@ -9,8 +9,14 @@
 </div>
 
 {% if notice %}{{ c.notice(notice[1], notice[0]) }}{% endif %}
+{% if jobs_enabled %}
+<p class="jb-note" id="jobs-repo">Jobs run from {{ repo_path }}</p>
+{% else %}
+<div id="jobs-disabled">{{ c.notice("Jobs are disabled; set " ~ enable_env ~ "=1 (runs from " ~ repo_path ~ "; use the release clone for production).", "warn") }}</div>
+{% endif %}
 
-<div class="jb-layout">
+<div class="{{ 'jb-layout' if jobs_enabled else 'jb-main' }}">
+  {% if jobs_enabled %}
   <section class="card jb-form-card" aria-label="Add a job">
     <header class="card-head"><h2 class="card-title">Add a job</h2></header>
     <form class="jb-form" id="job-form" method="post" action="/jobs">
@@ -35,7 +41,7 @@
           <span>Ticker</span>
           <input class="jb-input num" id="job-ticker" name="ticker" type="text" value="{{ form.ticker }}" maxlength="15"
                  autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NVDA"
-                 pattern="[A-Za-z0-9.^=\-]{1,15}"{% if error_field == "ticker" %} aria-invalid="true"{% endif %}>
+                 pattern="[A-Za-z0-9^][A-Za-z0-9.^=\-]{0,14}"{% if error_field == "ticker" %} aria-invalid="true"{% endif %}>
         </label>
         <label class="jb-field" for="job-date">
           <span>Trade date <span class="dim">(New York)</span></span>
@@ -51,6 +57,7 @@
       </div>
     </form>
   </section>
+  {% endif %}
 
   <div class="jb-main">
 {% block panel %}
