@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 32% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 35% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -89,7 +89,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: a role wrapper retries along its fallback chain on `ProviderRateLimited`/`ProviderAuthError`. It only falls back to providers capable of that role, and logs `fallback_from`.
   - Accept: per-role calls, input/output tokens (claude/grok JSON usage, OpenAI usage) and wall ms are written to `<results>/<ticker>/<date>/fork_usage.json`.
   - Accept: an offline E2E with the default fork role map (fake chatgpt model + fake claude/grok CLIs) passes, and its usage file lists roles on all three providers.
-- [~] T1.8 Subscription-only env guard for the CLI providers · slice F · owns: tradingagents/fork/providers/claude_args.py, tradingagents/fork/providers/grok_build.py, tradingagents/fork/doctor.py, tests/fork/test_subscription_env.py · deps: T1.3, T1.4, T1.5 · ETA 45m · attempts 0
+- [x] T1.8 Subscription-only env guard for the CLI providers · slice F · owns: tradingagents/fork/providers/claude_args.py, tradingagents/fork/providers/grok_build.py, tradingagents/fork/doctor.py, tests/fork/test_subscription_env.py · deps: T1.3, T1.4, T1.5 · ETA 45m · attempts 0
   - Accept: the grok child env never contains `XAI_API_KEY` (even an empty value switches grok to API-key mode; measured 2026-10-25). The claude child env never contains `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_BASE_URL`. `CLAUDE_CODE_OAUTH_TOKEN`, `HOME`, `PATH`, `CLAUDE_CONFIG_DIR` and `GROK_HOME` are kept. A test sets each scrubbed var (empty and non-empty) and asserts it is absent from the env passed to subprocess.
   - Accept: `doctor` runs its claude/grok probes with the same scrubbed env, so it reports the subscription state the app will actually use. It also warns `api_key_in_environment` (without the value) when any of those vars is set in the parent env, at any value.
   - Accept: `doctor --live` uses the chatgpt quick model from the default role map (`gpt-6-luna`, DECISIONS #37) instead of the unverified `gpt-5-mini`.

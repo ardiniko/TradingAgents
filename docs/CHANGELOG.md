@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T1.8 Subscription-only env guard for the CLI providers (v0.1.6)
 - T1.5 Fork CLI group + tradingagents doctor (v0.1.5)
 - T1.4 grok_build provider (text + JSON schema, no tools) (v0.1.4)
 - T1.3 claude_code isolation args + error mapping (v0.1.3)
