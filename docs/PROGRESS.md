@@ -2,10 +2,11 @@
 _One line per event, latest first. A fresh session resumes from this + ROADMAP + MISTAKES._
 
 ## Now
-- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: gate fixes T1.10 + T1.11 + T1.12 (parallel), then T1.13 live, then gate round 2 → v0.2.0 · Blockers: none.
+- Phase: 1 (subscriptions) on `phase/1-subscriptions` · Next: T1.13 live smoke (verified green), then gate round 2 → v0.2.0 · Blockers: none.
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T1.11 merged (attempt 2): doctor accepts Claude only with authMethod=claude.ai + apiProvider=firstParty (redacted fixture, else not_subscription); grok live check via registry grok_build; untested_cli_version warning (pins claude 2.1.310, grok 1.0.70); autouse no-real-client guard in doctor tests. The builder claimed the CLI sandbox is opt-in; main verified it IS autouse (which → fakes/bin, real path → RealCLIBlocked), so no real grok call was possible. Full 1630 passed + e2e green → v0.1.12.
 - 2026-10-25 T1.12 merged: claude OSError → only FileNotFoundError is auth, others spawn_failed; max_retries pinned 0; grok scrubs XAI_*; typed errors carry no cause/context. Grok was loading ~/.claude CLAUDE.md, skills, agents and memory in headless mode; now disabled via GROK_* env (DECISIONS #41), with plugins/config.toml as the accepted residual. Full 1620 passed + e2e green → v0.1.11.
 - 2026-10-25 T1.11 attempt 1: the builder delivered doctor subscription detection (authMethod claude.ai + apiProvider firstParty observed), but 9 existing doctor tests encode the old semantics. Re-dispatched with ownership of test_doctor.py + test_subscription_env.py and an autouse no-real-client guard.
 - 2026-10-25 T1.10 merged: _Chain maps openai RateLimitError → ProviderRateLimited and Authentication/PermissionDenied + ChatGPTAuthError/Unreachable → ProviderAuthError (lazy isinstance; raised outside except, no cause/context). 400/5xx/connection errors propagate. Full 1614 passed + e2e green → v0.1.10.

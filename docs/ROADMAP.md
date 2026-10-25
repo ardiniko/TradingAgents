@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 43% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 46% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -102,7 +102,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
 - [x] T1.10 Gate fix: ChatGPT errors trigger fallback · slice A · owns: tradingagents/fork/fallback.py, tests/fork/test_fallback_chatgpt.py · deps: T1.6 · ETA 45m · attempts 0
   - Accept: `_Chain.invoke` converts the ChatGPT client's errors to typed fork errors before the `FALLBACK_ON` check, using lazy isinstance on `openai.RateLimitError` (→ `ProviderRateLimited`), `openai.AuthenticationError`/`PermissionDeniedError` and `chatgpt_auth.ChatGPTAuthError` (→ `ProviderAuthError`). Only the category is logged, and the typed error is raised `from None` with `__context__` cleared, so raw text never travels.
   - Accept: an offline test where a fake ChatGPT 429 on a ChatGPT-primary role (e.g. research_manager → fallback claude_code opus) ends with `fallback_from: chatgpt` in fork_usage.json. Other openai errors (400, validation) still propagate unchanged.
-- [~] T1.11 Gate fix: doctor tells subscription from API-billed login · slice B · owns: tradingagents/fork/doctor.py, tests/fork/test_doctor_subscription.py, tests/fork/fakes/fixtures/claude_auth_*.json · deps: T1.8 · ETA 45m · attempts 1
+- [x] T1.11 Gate fix: doctor tells subscription from API-billed login · slice B · owns: tradingagents/fork/doctor.py, tests/fork/test_doctor_subscription.py, tests/fork/fakes/fixtures/claude_auth_*.json · deps: T1.8 · ETA 45m · attempts 1
   - Accept: `probe_claude` reads `claude auth status` JSON and accepts only `apiProvider == "firstParty"` with an `authMethod` in the set observed on the owner's subscription login. Capture that set from one real run, redacted to keys plus the authMethod/apiProvider values (no email/org) and stored as a fixture. Anything else → `logged_in=false, error_category="not_subscription"`. `subscriptionType` is not used, because it is known to be unreliable.
   - Accept: the Grok live check goes through `_registry_live("grok_build", GROK_MODEL)` (the app's real argv: `--prompt-file`, `--output-format json`, `--tools ""`, empty temp cwd, scrubbed env, fail-closed on "names no tool"), not a bare `-p` from the caller's cwd.
   - Accept: doctor reports the CLI versions and warns `untested_cli_version` when `claude`/`grok` differ from the versions tested in DECISIONS (claude 2.1.310, grok 1.0.70; a constant in doctor.py).
@@ -112,7 +112,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: grok's `scrub_env` drops every `XAI_*` var, not just `XAI_API_KEY`. A test covers it.
   - Accept: every typed error raised from a CLI failure has both `__cause__` and `__context__` free of raw CLI output (raise with `from None`, then clear `__context__`, e.g. by raising outside the except block). A test walks the chain.
   - Accept: probe (docs only, no model calls) whether grok loads user-level `~/.grok` config, MCP servers, hooks or instructions in headless mode, and whether a flag or env disables that without losing the login. Record the finding in the task report. If a safe switch exists, use it in the argv with a test; if not, note the residual risk.
-- [ ] T1.13 Gate fix: live smoke passes for real · slice D · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.10, T1.11, T1.12 · ETA 20m · attempts 0
+- [~] T1.13 Gate fix: live smoke passes for real · slice D · owns: tests/integration/test_live_smoke.py, docs/probes/** · deps: T1.10, T1.11, T1.12 · ETA 20m · attempts 0
   - Accept: after T1.10–T1.12 merge, `uv run pytest -m integration tests/integration/test_live_smoke.py -v` passes live once (green, not skipped). The raw pytest summary + fork_usage totals are saved to `docs/probes/2026-10-25-smoke-verified.md`, with no secrets. One live run; at most one rerun for an environment cause, recorded.
 
 ## Phase 2 — X sentiment & trend discovery · branch phase/2-sentiment · ETA 6.5h · status: todo
