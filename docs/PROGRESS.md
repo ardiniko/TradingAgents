@@ -6,6 +6,7 @@ _One line per event, latest first. A fresh session resumes from this + ROADMAP +
   - Owner-only: T3.7 (enable the timer), plus workspace trust for `factory overnight` (run `claude` in the repo once and accept).
 
 ## Log (latest first)
+- 2026-10-25 T2.12 merged: record_external non-ok → failures; child_env + claude scrub drop ANTHROPIC_* and CLAUDE_CODE_USE_* (keep OAUTH_TOKEN/CONFIG_DIR); scan uses x_grok._grok_version. Verified directly → v0.3.2.
 - 2026-10-25 T2.11 merged: try/finally refresh check, restore via os.replace into ~/.grok/auth.json (never opened), marker + grok_reauth_recommended warning (DECISIONS #49). 2004 passed, e2e 19, ruff clean; doctor OK → v0.3.1.
 - 2026-10-25 Phase 2 gate PASS (advisor round 2) → v0.3.0. Phase 3 tester 8/8 PASS (docs/screenshots/phase-3/evidence.txt, digest.png); Phase 3 advisor sign-off next. Follow-ups T2.11 (running) + T2.12.
 - 2026-10-25 08:19 LIVE daily on the owner watchlist: exit 0, 10 analyses ok (incl. ALGM via --analyze-top), 46.5 min, chatgpt 146 calls, Opus 10 (PM only), Grok 10, no fallbacks; digest written. Timer installed: next Mon 2026-10-26 12:00 GMT (linger off). T3.6/T3.7 done.

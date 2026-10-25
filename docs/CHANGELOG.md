@@ -3,6 +3,7 @@ All notable changes to the ardiniko fork. Format: Keep a Changelog · Versioning
 Upstream's own history stays in `/CHANGELOG.md` (untouched for merges); this fork is based on upstream v0.7.0.
 
 ## [Unreleased]
+- T2.12 Usage failures for non-ok X fetches; ANTHROPIC_/CLAUDE_CODE_USE_ prefix scrub; single grok version check (v0.3.2)
 - T2.11 Grok refresh-in-isolation restore (os.replace) + doctor/health warning (v0.3.1)
 
 ## [0.3.0] - 2026-10-25 · Phase 2: X sentiment & trend discovery (released on the integration line with Phase 3 work to date, DECISIONS #46)
