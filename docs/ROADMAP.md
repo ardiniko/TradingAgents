@@ -1,5 +1,5 @@
 # ROADMAP — TradingAgents (ardiniko fork)
-Overall: 21% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
+Overall: 24% · ETA: ~36h agent time (≈5 overnight runs) · Current phase: 1
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked after 3 strikes (see MISTAKES) · `[?]` needs owner input
 Task line format (keep it on one line so tooling can parse it):
@@ -49,12 +49,12 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
 - [x] T1.1 Cherry-pick upstream PR #1564 (claude_code provider) unchanged · slice A · owns: every file PR #1564 touches (tradingagents/llm_clients/*claude_code*, tradingagents/llm_clients/factory.py, its tests) · deps: T0.1 · ETA 45m · attempts 0
   - Accept: `git fetch upstream pull/1564/head:upstream/pr-1564`, then cherry-pick its commits with no content changes beyond conflict resolution (listed in the commit message). Record the head SHA in the commit message.
   - Accept: the PR's own tests pass inside the PATH sandbox (fake claude), and the full suite is green.
-- [~] T1.2 Role map, `llm_for(role)` seam, capability validation, fork provider registry · slice A · owns: tradingagents/fork/__init__.py, tradingagents/fork/roles.py, tradingagents/fork/config.py, tradingagents/fork/errors.py, tradingagents/fork/providers/registry.py, tradingagents/llm_clients/factory.py (one hook line), tradingagents/graph/setup.py, tradingagents/graph/trading_graph.py, tests/fork/test_roles.py · deps: T1.1 · ETA 1h30 · attempts 0
+- [x] T1.2 Role map, `llm_for(role)` seam, capability validation, fork provider registry · slice A · owns: tradingagents/fork/__init__.py, tradingagents/fork/roles.py, tradingagents/fork/config.py, tradingagents/fork/errors.py, tradingagents/fork/providers/registry.py, tradingagents/llm_clients/factory.py (one hook line), tradingagents/graph/setup.py, tradingagents/graph/trading_graph.py, tests/fork/test_roles.py · deps: T1.1 · ETA 1h30 · attempts 0
   - Accept: with no `fork` key in config, LLM construction and graph wiring match upstream exactly (existing tier tests untouched and green).
   - Accept: `config["fork"]["roles"]` maps every role in ARCHITECTURE's role table to `{provider, model, effort?, fallback[]}`. Env `TRADINGAGENTS_ROLE_<ROLE>=provider:model[:effort]` overrides it.
   - Accept: mapping the market, news or fundamentals analyst to `claude_code` or `grok_build` raises `RoleCapabilityError` at graph construction, naming the role.
   - Accept: the default fork role map equals the ARCHITECTURE table. ChatGPT model ids are validated against the provider's model list (mocked in tests). The actual ids are recorded in DECISIONS.
-- [ ] T1.3 claude_code isolation args + error mapping · slice B · owns: tradingagents/fork/providers/claude_args.py, tradingagents/llm_clients/claude_code_client.py (seam only, ≤6 lines), tests/fork/test_claude_isolation.py · deps: T1.2 · ETA 45m · attempts 0
+- [~] T1.3 claude_code isolation args + error mapping · slice B · owns: tradingagents/fork/providers/claude_args.py, tradingagents/llm_clients/claude_code_client.py (seam only, ≤6 lines), tests/fork/test_claude_isolation.py · deps: T1.2 · ETA 45m · attempts 0
   - Accept: a unit test asserts the exact argv for plain and `--json-schema` calls:
     - it includes `-p`, `--tools ""`, `--setting-sources ""`, `--strict-mcp-config`, `--disable-slash-commands`, `--exclude-dynamic-system-prompt-sections`, `--no-session-persistence`, `--output-format json`, `--system-prompt <role prompt>`, `--model <alias>`, and optionally `--effort`;
     - cwd is a fresh temp dir;
@@ -64,7 +64,7 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
   - Accept: the PR's `RuntimeError` messages (which embed stderr/stdout tails) never reach logs or tracked files unfiltered. The fork wrapper maps them to typed errors carrying return code + category only (MISTAKES #19). A missing binary (`OSError`/`RuntimeError` from the lookup) → `ProviderAuthError("claude CLI not found")`.
   - Accept: `claude -p` JSON errors map to typed errors: `is_error` with a rate-limit text/subtype → `ProviderRateLimited`, not logged in → `ProviderAuthError`, anything else → `ProviderError`.
   - Accept: an `-m integration` test makes one live haiku call and asserts ≤2k cache-creation tokens.
-- [ ] T1.4 grok_build provider (text + JSON schema, no tools) · slice C · owns: tradingagents/fork/providers/grok_build.py, tradingagents/fork/providers/__init__.py, tests/fork/test_grok_build.py · deps: T1.2 · ETA 1h30 · attempts 0
+- [~] T1.4 grok_build provider (text + JSON schema, no tools) · slice C · owns: tradingagents/fork/providers/grok_build.py, tradingagents/fork/providers/__init__.py, tests/fork/test_grok_build.py · deps: T1.2 · ETA 1h30 · attempts 0
   - Accept: the LangChain `BaseChatModel` supports:
     - `invoke` returning text;
     - `with_structured_output(PydanticModel)` via `--json-schema`, parsing `structured_output` or else JSON `text`, and raising `ProviderError` when the output is invalid.
@@ -76,14 +76,15 @@ Gate: full + e2e green · one live smoke run recorded (T1.7) · advisor sign-off
     - timeout configurable (default 180s).
   - Accept: system/human/AI turns are rendered into one prompt deterministically (snapshot test).
   - Accept: exit codes and error JSON map to `ProviderAuthError` (expired login), `ProviderRateLimited` or `ProviderError`.
-- [ ] T1.5 Fork CLI group + `tradingagents doctor` · slice D · owns: tradingagents/fork/cli.py, tradingagents/fork/doctor.py, cli/main.py (one add_typer line), tests/fork/test_doctor.py · deps: T1.2 · ETA 1h · attempts 0
+- [~] T1.5 Fork CLI group + `tradingagents doctor` · slice D · owns: tradingagents/fork/cli.py, tradingagents/fork/doctor.py, cli/main.py (one add_typer line), tests/fork/test_doctor.py · deps: T1.2 · ETA 1h · attempts 0
   - Accept: `tradingagents doctor` prints, for each subscription:
     - the CLI path + version;
     - logged in yes/no (claude: `claude auth status`; grok: `grok models` header; chatgpt: token file present + refresh possible);
     - the estimated Grok expiry = `~/.grok/auth.json` mtime + 7 days, using `os.stat` only. The file is never opened (MISTAKES #4).
   - Accept: `doctor` exits 0 when all are OK, else 1. A test asserts the output contains no token-like strings.
   - Accept: `--json` gives machine output for the dashboard. `--live` makes one cheap call per provider.
-- [ ] T1.6 Fallback chain + per-role usage accounting · slice E · owns: tradingagents/fork/fallback.py, tradingagents/fork/usage.py, tests/fork/test_fallback.py, tests/fork/test_usage.py, tests/e2e/test_role_map_e2e.py · deps: T1.2 · ETA 1h15 · attempts 0
+- [ ] T1.6 Fallback chain + per-role usage accounting · slice E · owns: tradingagents/fork/fallback.py, tradingagents/fork/usage.py, tradingagents/fork/roles.py, tradingagents/graph/trading_graph.py (small hooks), tests/fork/test_fallback.py, tests/fork/test_usage.py, tests/e2e/test_role_map_e2e.py · deps: T1.2, T1.3, T1.4 · ETA 1h30 · attempts 0
+  - Accept: the checkpoint run signature includes the resolved fork role map, even when the fork is enabled only by `TRADINGAGENTS_FORK=1`, so a resume never mixes role maps (T1.2 follow-up).
   - Accept: a role wrapper retries along its fallback chain on `ProviderRateLimited`/`ProviderAuthError`. It only falls back to providers capable of that role, and logs `fallback_from`.
   - Accept: per-role calls, input/output tokens (claude/grok JSON usage, OpenAI usage) and wall ms are written to `<results>/<ticker>/<date>/fork_usage.json`.
   - Accept: an offline E2E with the default fork role map (fake chatgpt model + fake claude/grok CLIs) passes, and its usage file lists roles on all three providers.
