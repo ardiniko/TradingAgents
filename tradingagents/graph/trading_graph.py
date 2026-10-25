@@ -296,13 +296,18 @@ class TradingAgentsGraph:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         return Path(self.config["results_dir"]) / "reports" / f"{safe_ticker_component(ticker)}_{stamp}"
 
+    def _fork_role_cache(self):
+        return getattr(getattr(self, "graph_setup", None), "role_llm_cache", None)
+
     def create_run_state(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
         """Build a run's initial state; propagate() and the CLI both start here.
 
         Injects the resolved instrument identity for every agent (#814). The
         memory log's lessons are not here: the graph's Memory Log step settles
         and loads them alongside the analysts (see ``_memory_step``).
+        Also starts the run's fork usage accounting from zero.
         """
+        fork_usage.reset_run_usage(self._fork_role_cache())
         return self.propagator.create_initial_state(
             company_name,
             trade_date,
@@ -365,7 +370,8 @@ class TradingAgentsGraph:
         """Record a finished run: its state log, and its decision in the memory log
         for reflection on the next same-ticker run. propagate() and the CLI both end here."""
         self._log_state(trade_date, final_state)
-        decision = final_state.get("final_trade_decision")
+        fork_usage.write_run_usage(self._fork_role_cache(), self.config.get("results_dir"), company_name, trade_date)
+        decision =final_state.get("final_trade_decision")
         if not decision:
             logger.warning("No final decision for %s on %s; nothing added to the memory log",
                            company_name, trade_date)
@@ -378,8 +384,6 @@ class TradingAgentsGraph:
     def _run_graph(self, company_name, trade_date, asset_type: str = "stock",
                    checkpoint_thread_id: str | None = None, portfolio=None):
         """Execute the graph and write the resulting state to disk and memory log."""
-        role_cache = getattr(getattr(self, "graph_setup", None), "role_llm_cache", None)
-        fork_usage.reset_run_usage(role_cache)
         init_agent_state = self.create_run_state(company_name, trade_date, asset_type, portfolio)
         args = self.propagator.get_graph_args()
 
@@ -405,7 +409,6 @@ class TradingAgentsGraph:
             final_state = self.graph.invoke(graph_input, **args)
 
         self.record_decision(company_name, trade_date, final_state)
-        fork_usage.write_run_usage(role_cache, self.config["results_dir"], company_name, trade_date)
 
         # Clear checkpoint on successful completion to avoid stale state.
         self.clear_checkpoint_on_success(company_name, trade_date, asset_type, portfolio)
