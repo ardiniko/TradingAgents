@@ -156,6 +156,29 @@ def collect_social(symbol: str, trade_date: str, config: Mapping | None = None) 
         )
 
 
+_LAST: dict[tuple[str, str], SocialContext] = {}   # per process; the recorder reads it (T3.2)
+_LAST_MAX = 32
+
+
+def _key(symbol, trade_date) -> tuple[str, str]:
+    return str(symbol).strip().upper(), str(trade_date)
+
+
+def last_context(symbol: str, trade_date: str, *, consume: bool = False) -> SocialContext | None:
+    """The context the sentiment node last used for this symbol and date in this process.
+
+    ``consume=True`` removes it, so a later run that skips the sentiment node cannot reuse it.
+    """
+    key = _key(symbol, trade_date)
+    return _LAST.pop(key, None) if consume else _LAST.get(key)
+
+
 def for_node(symbol: str, trade_date: str, config: Mapping | None) -> SocialContext | None:
     """The sentiment analyst's hook: None with the fork off, else ``collect_social``."""
-    return collect_social(symbol, trade_date, config) if fork_on(config) else None
+    if not fork_on(config):
+        return None
+    context = collect_social(symbol, trade_date, config)
+    _LAST[_key(symbol, trade_date)] = context
+    while len(_LAST) > _LAST_MAX:
+        _LAST.pop(next(iter(_LAST)))
+    return context
